@@ -1,12 +1,19 @@
 namespace DecisionBoard.Api.Domain;
 
+// 集中 API 對外使用的錯誤代碼，讓服務與回應維持一致。
 public static class ErrorCodes
 {
+    // 流程違反完整性規則。
     public const string WorkflowInvalid = "workflow_invalid";
+    // 階段仍有卡片停留。
     public const string StageInUse = "stage_in_use";
+    // Agent 仍被階段或未結束的工作使用。
     public const string AgentInUse = "agent_in_use";
+    // Skill 仍被 Agent 使用。
     public const string SkillInUse = "skill_in_use";
+    // 同專案已有相同名稱。
     public const string NameInUse = "name_in_use";
+    // 專案的設定數量已達上限。
     public const string LimitReached = "limit_reached";
     // AI 執行失敗。
     public const string AiFailed = "ai_failed";

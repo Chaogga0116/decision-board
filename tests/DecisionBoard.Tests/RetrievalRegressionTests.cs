@@ -68,14 +68,14 @@ public class RetrievalRegressionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task F2_CapPreservesRelevanceAndUsesCurrentWhenBestHitWasDropped(bool dropBestHit)
+    public async Task F2_LongChainKeepsRankedHitBeforeCompleteHistory(bool oldestHit)
     {
         using var app = new TestApp();
         using var client = await app.Login();
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BoardDb>();
         await db.Database.ExecuteSqlRawAsync("DELETE FROM knowledge_fts");
-        var chain = Enumerable.Range(0, 22).Select(i => new KnowledgeEntry
+        var chain = Enumerable.Range(0, 26).Select(i => new KnowledgeEntry
         {
             ProjectId = 1, DecidedById = 1, Title = i == 0 ? "報表手動匯出" : "報表現行規則",
             Body = "報表內容。", DecidedAt = DateTime.UnixEpoch.AddDays(i)
@@ -86,15 +86,22 @@ public class RetrievalRegressionTests
         await db.SaveChangesAsync();
         for (var i = 0; i < chain.Length - 1; i++) chain[i].SupersededById = chain[i + 1].Id;
         await db.SaveChangesAsync();
-        var best = chain[dropBestHit ? 0 : 20];
+        var best = chain[oldestHit ? 0 : 20];
         var retrieval = new Retrieval(db);
         await retrieval.IndexAsync(best);
         await retrieval.IndexAsync(other);
         var result = await retrieval.SearchAsync(1, TextGrams.Split(best.Title + " 無關"));
-        Assert.Equal(20, result.Count);
-        Assert.Equal(dropBestHit ? chain[^1].Id : best.Id, result[0].Id);
+        Assert.Equal(27, result.Count);
+        Assert.Equal(best.Id, result[0].Id);
+        Assert.Equal(other.Id, result[1].Id);
         Assert.Contains(result, entry => entry.Id == other.Id);
-        Assert.Equal(chain.TakeLast(19).Append(other).Select(e => e.Id).Order(),
+        Assert.Equal(chain.Append(other).Select(e => e.Id).Order(),
             result.Select(e => e.Id).Order());
+        var answer = AnswerValidator.Validate(
+            await new DemoAiProvider().AnswerAsync(new("報表手動匯出", result), default), result);
+        Assert.True(answer.Answered);
+        Assert.Equal(chain[^1].Id, answer.Citations[0].KnowledgeId);
+        Assert.Equal(26, answer.Citations.Count);
+        Assert.False((await new DemoAiProvider().AnswerAsync(new("報表字體大小是多少", result), default)).Answered);
     }
 }

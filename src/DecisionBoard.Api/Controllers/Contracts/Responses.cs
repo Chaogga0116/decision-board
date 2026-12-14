@@ -88,7 +88,8 @@ public record KnowledgeEntryResponse(
     DateTime DecidedAt,
     int? SupersededById,
     string DecidedBy,
-    int? SourceWorkItemNumber)
+    int? SourceWorkItemNumber,
+    string? RelatedQuestion)
 {
     public static KnowledgeEntryResponse From(
         KnowledgeEntry entity, string decidedBy, int? sourceWorkItemNumber) => new(
@@ -101,7 +102,8 @@ public record KnowledgeEntryResponse(
             entity.DecidedAt,
             entity.SupersededById,
             decidedBy,
-            sourceWorkItemNumber);
+            sourceWorkItemNumber,
+            entity.RelatedQuestion);
 }
 
 public record AiRunResponse(

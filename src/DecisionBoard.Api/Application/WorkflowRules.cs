@@ -17,7 +17,7 @@ public static class WorkflowRules
             ErrorCodes.ApprovalRequired => "本階段的分析尚未同意，請先完成同意",
             ErrorCodes.ChildrenNotDone => "仍有未完成的子工作，故事不能結束",
             ErrorCodes.RunLimitReached => "同階段與內容已分析三次，請先修改內容",
-            ErrorCodes.RunNotRetryable => "只有失敗、退回或過期的工作可以重跑",
+            ErrorCodes.RunNotRetryable => "目前階段必須綁 Agent，且目前內容不能有未結束或已同意的工作",
             _ => throw new ArgumentOutOfRangeException(nameof(code))
         };
         return new(code, code == ErrorCodes.ConflictUnresolved ? 422 : 409, title, extra);

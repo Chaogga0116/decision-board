@@ -48,12 +48,12 @@ public class AiRunService(BoardDb db, RunQueue queue)
             .SingleOrDefaultAsync(item => item.ProjectId == projectId && item.Id == workItemId)
             ?? throw new DomainException(ErrorCodes.NotFound, 404, "找不到卡片");
         var stage = await db.Stages.SingleAsync(stage => stage.ProjectId == projectId && stage.Id == item.StageId);
-        var runs = await db.AiRuns
-            .Where(run => run.ProjectId == projectId && run.WorkItemId == workItemId)
-            .OrderByDescending(run => run.Id)
-            .ToListAsync();
-        if (!stage.AgentId.HasValue || runs.Count == 0 ||
-            runs[0].Status is not (RunStatus.Failed or RunStatus.Rejected or RunStatus.Stale))
+        // BR-11：只檢查所在階段與目前內容，舊版本已同意不應擋住重新分析。
+        var blocked = await db.AiRuns.AnyAsync(run => run.ProjectId == projectId &&
+            run.WorkItemId == workItemId && run.StageId == stage.Id && run.ContentVersion == item.ContentVersion &&
+            (run.Status == RunStatus.Queued || run.Status == RunStatus.Running ||
+             run.Status == RunStatus.AwaitingApproval || run.Status == RunStatus.Approved));
+        if (!stage.AgentId.HasValue || blocked)
             throw WorkflowError(ErrorCodes.RunNotRetryable);
         var run = await EnqueueAsync(item, stage);
         await db.SaveChangesAsync();

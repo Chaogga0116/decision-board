@@ -87,7 +87,7 @@ public class AskService(BoardDb db, Retrieval retrieval, IAiProvider ai)
             orderby entry.DecidedAt descending
             select new KnowledgeEntryResponse(entry.Id, entry.ProjectId, entry.Title, entry.Body,
                 entry.SourceWorkItemId, entry.DecidedById, entry.DecidedAt, entry.SupersededById,
-                user.DisplayName, item == null ? null : item.Number);
+                user.DisplayName, item == null ? null : item.Number, entry.RelatedQuestion);
         return query.ToListAsync();
     }
 }

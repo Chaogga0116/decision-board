@@ -162,7 +162,7 @@ public class AiRun
 
 public class KnowledgeEntry
 {
-    public int SearchOverlap { get; set; }
+    public string? RelatedQuestion { get; set; }
 
     public int Id { get; set; }
 

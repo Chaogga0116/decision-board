@@ -9,7 +9,7 @@ public static class AnswerValidator
             ? Math.Max(2000, knowledge.Sum(entry => entry.Title.Length + entry.Body.Length + 50) + 100)
             : 2000;
         if (answer is null || !ProposalValidator.Fits(answer.AnswerText, answerLimit) || answer.Citations is null ||
-            answer.Citations.Count > 20 ||
+            answer.Citations.Count > knowledge.Count ||
             answer.Citations.Any(citation => citation is null || !ProposalValidator.Fits(citation.Quote, 4000, true)))
             throw new DomainException(ErrorCodes.AiInvalidOutput, 502, "回答格式不符規格");
         var citations = answer.Citations

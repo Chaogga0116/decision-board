@@ -5,17 +5,27 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DecisionBoard.Api.Application;
 
+// 整理待補的問題，並將管理者補上的決定與問題一併保存、建立索引。
 public class KnowledgeService(BoardDb db, Retrieval retrieval)
 {
     public async Task<List<KnowledgeGapResponse>> GapsAsync(int projectId)
     {
         var records = await db.QaRecords.AsNoTracking()
-            .Where(q => q.ProjectId == projectId && !q.Answered && q.ResolvedByKnowledgeId == null).ToListAsync();
-        return records.GroupBy(q => q.Question.Trim()).Select(group =>
-        {
-            var latest = group.OrderByDescending(q => q.CreatedAt).ThenByDescending(q => q.Id).First();
-            return new KnowledgeGapResponse(latest.Id, group.Key, group.Count(), latest.CreatedAt);
-        }).OrderByDescending(g => g.LastAskedAt).ThenByDescending(g => g.Id).Take(50).ToList();
+            .Where(record => record.ProjectId == projectId && !record.Answered && record.ResolvedByKnowledgeId == null)
+            .ToListAsync();
+        return records
+            .GroupBy(record => record.Question.Trim())
+            .Select(group =>
+            {
+                var latest = group.OrderByDescending(record => record.CreatedAt)
+                    .ThenByDescending(record => record.Id)
+                    .First();
+                return new KnowledgeGapResponse(latest.Id, group.Key, group.Count(), latest.CreatedAt);
+            })
+            .OrderByDescending(gap => gap.LastAskedAt)
+            .ThenByDescending(gap => gap.Id)
+            .Take(50)
+            .ToList();
     }
 
     public async Task<KnowledgeEntryResponse> CreateAsync(int projectId, int userId, KnowledgeRequest request)
@@ -24,13 +34,15 @@ public class KnowledgeService(BoardDb db, Retrieval retrieval)
         WorkflowRules.ValidateText(request.Body, 4000, true);
         await using var transaction = await db.Database.BeginTransactionAsync();
         var question = request.ResolvesQuestionId.HasValue
-            ? await db.QaRecords.SingleOrDefaultAsync(q =>
-                q.ProjectId == projectId && q.Id == request.ResolvesQuestionId)
+            ? await db.QaRecords.SingleOrDefaultAsync(record =>
+                record.ProjectId == projectId && record.Id == request.ResolvesQuestionId)
                 ?? throw new DomainException(ErrorCodes.NotFound, 404, "找不到問題")
             : null;
         var entry = new KnowledgeEntry
         {
-            ProjectId = projectId, DecidedById = userId, Title = request.Title.Trim(), Body = request.Body.Trim()
+            ProjectId = projectId, DecidedById = userId, Title = request.Title.Trim(), Body = request.Body.Trim(),
+            // BR-18：問題原文跟著決定保存，補知識後即使用字不同也能找到。
+            RelatedQuestion = question?.Question
         };
         db.KnowledgeEntries.Add(entry);
         await db.SaveChangesAsync();
@@ -38,15 +50,20 @@ public class KnowledgeService(BoardDb db, Retrieval retrieval)
         await retrieval.IndexAsync(entry);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        var name = await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayName).SingleAsync();
+        var name = await db.Users
+            .Where(user => user.Id == userId)
+            .Select(user => user.DisplayName)
+            .SingleAsync();
         return KnowledgeEntryResponse.From(entry, name, null);
     }
 
     private async Task ResolveAsync(int projectId, string question, int knowledgeId)
     {
-        var records = await db.QaRecords.Where(q => q.ProjectId == projectId && !q.Answered &&
-            q.ResolvedByKnowledgeId == null).ToListAsync();
-        foreach (var record in records.Where(q => q.Question.Trim() == question))
+        // BR-18：同一句未答問題一起結案，避免重複提問仍留在待補清單。
+        var records = await db.QaRecords
+            .Where(record => record.ProjectId == projectId && !record.Answered && record.ResolvedByKnowledgeId == null)
+            .ToListAsync();
+        foreach (var record in records.Where(record => record.Question.Trim() == question))
             record.ResolvedByKnowledgeId = knowledgeId;
     }
 }

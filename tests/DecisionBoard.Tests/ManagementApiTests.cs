@@ -57,6 +57,9 @@ public class ManagementApiTests
             s["isInitial"]!.GetValue<bool>())!;
         var end = flow["stages"]!.AsArray().Single(s => s!["kind"]!.ToString() == "Story" &&
             s["isTerminal"]!.GetValue<bool>())!;
+        foreach (var existingStage in flow["stages"]!.AsArray().Where(stage => stage!["kind"]!.ToString() == "Story" &&
+            !stage["isInitial"]!.GetValue<bool>()))
+            existingStage!["order"] = Id(existingStage, "order") + 1;
         flow["stages"]!.AsArray().Add(new JsonObject
         {
             ["key"] = "new", ["kind"] = "Story", ["name"] = "新分析", ["order"] = 1,

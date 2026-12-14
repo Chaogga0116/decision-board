@@ -32,7 +32,6 @@ public class BoardDb(DbContextOptions<BoardDb> options) : DbContext(options)
     {
         modelBuilder.Entity<User>().HasIndex(user => user.UserName).IsUnique();
         modelBuilder.Entity<Project>().Property(project => project.WorkflowVersion).IsConcurrencyToken();
-        modelBuilder.Entity<KnowledgeEntry>().Ignore(entry => entry.SearchOverlap);
         modelBuilder.Entity<ProjectMember>().HasKey(member => new { member.ProjectId, member.UserId });
         modelBuilder.Entity<ProjectMember>().Property(member => member.Role).HasConversion<string>();
         modelBuilder.Entity<StageTransition>().HasKey(transition => new

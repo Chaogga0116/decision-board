@@ -33,7 +33,9 @@ public class DemoAiProvider : IAiProvider
         {
             var sentence = Regex.Split(entry.Body, @"(?<=[。！？])|[\r\n]")
                 .FirstOrDefault(sentence => Regex.IsMatch(sentence, "不做|只做|僅|只支援|暫不|不支援|不提供"));
-            var overlap = TextGrams.Split(entry.Title + " " + entry.Body).Intersect(grams).Count();
+            var overlap = TextGrams.Split(entry.Title + " " + entry.Body + " " + entry.RelatedQuestion)
+                .Intersect(grams)
+                .Count();
             if (sentence is not null && overlap >= 3)
                 conflicts.Add(new(entry.Id, sentence, "這項需求可能改變既有的限制，請確認是否取代。"));
         }
@@ -46,8 +48,8 @@ public class DemoAiProvider : IAiProvider
         if (first is null) return Task.FromResult(Answer.NotFound());
         var chain = FindChain(first, input.Knowledge);
         var grams = TextGrams.Question(input.Question);
-        var overlap = chain.Max(entry => Math.Max(entry.SearchOverlap,
-            TextGrams.Split(entry.Title + " " + entry.Body).Intersect(grams).Count()));
+        var overlap = chain.Max(entry =>
+            TextGrams.Split(entry.Title + " " + entry.Body + " " + entry.RelatedQuestion).Intersect(grams).Count());
         // BR-12：舊版命中後即使新版改用不同用詞，仍沿取代關係回答現況。
         if (overlap < 2) return Task.FromResult(Answer.NotFound());
         var current = chain.SingleOrDefault(entry => entry.SupersededById is null);

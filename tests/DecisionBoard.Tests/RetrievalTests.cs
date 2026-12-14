@@ -115,9 +115,9 @@ public class RetrievalTests : IClassFixture<TestApp>
 
     [Theory]
     [InlineData(4, false)]
-    [InlineData(25, false)]
-    [InlineData(25, true)]
-    public async Task A1_ThreeReplacementsAndLongChainKeepCurrentAndRecent(int count, bool changedVocabulary)
+    [InlineData(26, false)]
+    [InlineData(26, true)]
+    public async Task A1_ThreeReplacementsAndLongChainKeepCompleteHistory(int count, bool changedVocabulary)
     {
         using var app = new TestApp();
         using var client = await app.Login();
@@ -143,8 +143,9 @@ public class RetrievalTests : IClassFixture<TestApp>
         var retrieval = new Retrieval(db);
         await retrieval.IndexAsync(entries[0]);
         var knowledge = await retrieval.SearchAsync(1, TextGrams.Split("鏈條版本"));
-        Assert.Equal(Math.Min(count, 20), knowledge.Count);
-        Assert.Equal(entries.TakeLast(20).Select(entry => entry.Id).Order(), knowledge.Select(entry => entry.Id).Order());
+        Assert.Equal(count, knowledge.Count);
+        Assert.Equal(entries.Select(entry => entry.Id).Order(), knowledge.Select(entry => entry.Id).Order());
+        Assert.Equal(entries[0].Id, knowledge[0].Id);
         var answer = AnswerValidator.Validate(await new DemoAiProvider().AnswerAsync(new("鏈條版本", knowledge), default), knowledge);
         Assert.StartsWith($"目前的決定是「{entries[^1].Title}」", answer.AnswerText);
         Assert.Equal(knowledge.Count, answer.Citations.Count);
