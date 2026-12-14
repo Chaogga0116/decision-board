@@ -134,6 +134,8 @@
 
 ## 7. 資安
 
+實際測試的做法與結果見 [SECURITY.md](SECURITY.md)。
+
 | 風險 | 防護 |
 |---|---|
 | 越權看到別的專案 | 所有查詢都從成員資格出發；非成員 404；檢索在 SQL 內就限定專案 |
@@ -174,6 +176,50 @@
 看板回應另外附上每張卡片在目前階段、目前內容的最新 AI 工作狀態（`latestRuns`），讓畫面標出等待決定的卡片。
 
 （`version` 在同意與退回時，指的是卡片的 `version`。）
+
+每一支的完整輸入、輸出與可能的錯誤碼，在服務啟動後的 `/swagger` 可以查到並直接試。下面是兩支最關鍵的實際回應。
+
+### 同意 AI 建議
+
+`POST /api/projects/1/runs/1/approve`
+
+```jsonc
+// 輸入：version 是卡片目前的版本；AI 指出的每一項衝突都要選
+{ "version": 2, "resolutions": [ { "knowledgeId": 4, "action": "supersede" } ] }   // 或 "keep"
+
+// 成功 200：回傳更新後的卡片；task 與決定已在同一個交易內寫入
+{ "id": 2, "number": 2, "kind": "Story", "title": "新增訂單前要先有草稿", "stageId": 2, "version": 3, … }
+```
+
+| 失敗情況 | 回應 |
+|---|---|
+| 有衝突沒選，或編號不在清單內 | 422 `{ "code": "conflict_unresolved", "title": "請逐項處理衝突", "missing": [4] }` |
+| 已經有人決定過 | 409 `{ "code": "already_decided", "title": "這項建議已經決定" }` |
+| 卡片被別人改過 | 409 `version_conflict` |
+| 內容改過，建議已過期 | 409 `stale_proposal` |
+| 不是管理者／不是成員 | 403 `forbidden`／404 `not_found` |
+
+### 提問
+
+`POST /api/projects/1/ask`，輸入 `{ "question": "新增訂單有草稿嗎" }`（最多 500 字）
+
+```jsonc
+// 成功 200；查不到也是 200，但 answered 為 false、citations 為空
+{ "answered": true,
+  "answer": "目前的決定是「新增訂單前要先有草稿」：…先前的決定（由舊到新）：…",
+  "citations": [
+    { "knowledgeId": 6, "title": "新增訂單前要先有草稿", "quote": "客戶希望新增訂單時可以先存成草稿，確認後再正式儲存",
+      "decidedAt": "2026-12-14T04:17:45Z", "decidedBy": "小安", "sourceWorkItemNumber": 2, "isCurrent": true },
+    { "knowledgeId": 4, "title": "新增訂單只需要儲存", "quote": "新增訂單只需要儲存，不做草稿", …, "isCurrent": false } ],
+  "provider": "demo", "model": null }
+```
+
+| 失敗情況 | 回應 |
+|---|---|
+| 問題空白或太長 | 400 `validation_failed` |
+| 疑似含密碼或金鑰 | 422 `secret_detected`，不保存問題 |
+| 問得太頻繁 | 429 `rate_limited` |
+| AI 服務失敗（有設定金鑰時） | 502，`code` 為第 5 節的失敗代碼 |
 
 ## 9. 分包
 
