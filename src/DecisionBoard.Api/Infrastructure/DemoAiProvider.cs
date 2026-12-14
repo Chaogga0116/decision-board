@@ -1,36 +1,92 @@
-using DecisionBoard.Api.Domain;
 using System.Text.RegularExpressions;
+using DecisionBoard.Api.Domain;
 
 namespace DecisionBoard.Api.Infrastructure;
 
+// 以固定規則示範建議與問答，回答只使用這次提供的決定。
 public class DemoAiProvider : IAiProvider
 {
     public string Name => "demo";
-    private static string Sentence(string text) => Regex.Split(text, @"[。！？\r\n]").FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) ?? text;
+
+    private static string FirstSentence(string text) => Regex.Split(text, @"[。！？\r\n]")
+        .FirstOrDefault(sentence => !string.IsNullOrWhiteSpace(sentence)) ?? text;
+
     public Task<Proposal> ProposeAsync(ProposalInput input, CancellationToken cancellationToken)
     {
         var item = input.Item;
-        var grams = TextGrams.Split(item.Title + " " + item.Description);
-        var tasks = item.Description.Split('\n').Where(l => l.StartsWith("- ", StringComparison.Ordinal)).Select(l => new TaskDraft(l[2..].Trim(), "")).ToList();
+        var tasks = item.Description.Split('\n')
+            .Where(line => line.StartsWith("- ", StringComparison.Ordinal))
+            .Select(line => new TaskDraft(line[2..].Trim(), ""))
+            .ToList();
         if (tasks.Count == 0) tasks.Add(new(item.Title, ""));
-        var conflicts = new List<Conflict>();
-        foreach (var k in input.Knowledge.Where(k => k.SupersededById is null))
-        {
-            var sentence = Regex.Split(k.Body, @"(?<=[。！？])|[\r\n]").FirstOrDefault(s => Regex.IsMatch(s, "不做|只做|僅|只支援|暫不|不支援|不提供"));
-            if (sentence is not null && TextGrams.Split(k.Title + " " + k.Body).Intersect(grams).Count() >= 3)
-                conflicts.Add(new(k.Id, sentence, "這項需求可能改變既有的限制，請確認是否取代。"));
-        }
-        return Task.FromResult(new Proposal(item.Title + "：" + item.Description.Split('\n')[0], new(item.Title, item.Description), tasks, conflicts, []));
+        var conflicts = FindConflicts(input);
+        var summary = item.Title + "：" + item.Description.Split('\n')[0];
+        return Task.FromResult(new Proposal(summary, new(item.Title, item.Description), tasks, conflicts, []));
     }
+
+    private static List<Conflict> FindConflicts(ProposalInput input)
+    {
+        var grams = TextGrams.Split(input.Item.Title + " " + input.Item.Description);
+        var conflicts = new List<Conflict>();
+        foreach (var entry in input.Knowledge.Where(entry => entry.SupersededById is null))
+        {
+            var sentence = Regex.Split(entry.Body, @"(?<=[。！？])|[\r\n]")
+                .FirstOrDefault(sentence => Regex.IsMatch(sentence, "不做|只做|僅|只支援|暫不|不支援|不提供"));
+            var overlap = TextGrams.Split(entry.Title + " " + entry.Body).Intersect(grams).Count();
+            if (sentence is not null && overlap >= 3)
+                conflicts.Add(new(entry.Id, sentence, "這項需求可能改變既有的限制，請確認是否取代。"));
+        }
+        return conflicts;
+    }
+
     public Task<Answer> AnswerAsync(AnswerInput input, CancellationToken cancellationToken)
     {
         var first = input.Knowledge.FirstOrDefault();
-        if (first is null || TextGrams.Split(first.Title + " " + first.Body).Intersect(TextGrams.Question(input.Question)).Count() < 2)
-            return Task.FromResult(Answer.NotFound());
-        var old = first.SupersededById.HasValue ? first : input.Knowledge.FirstOrDefault(k => k.SupersededById == first.Id);
-        var newer = old is null ? null : input.Knowledge.SingleOrDefault(k => k.Id == old.SupersededById);
-        return Task.FromResult(old is not null && newer is not null
-            ? new Answer(true, $"原本：{old.Title}。{old.Body}；後來改為：{newer.Title}。{newer.Body}", [new(old.Id, Sentence(old.Body)), new(newer.Id, Sentence(newer.Body))])
-            : new Answer(true, first.Title + "。" + first.Body, [new(first.Id, Sentence(first.Body))]));
+        if (first is null) return Task.FromResult(Answer.NotFound());
+        var overlap = TextGrams.Split(first.Title + " " + first.Body)
+            .Intersect(TextGrams.Question(input.Question))
+            .Count();
+        var chain = FindChain(first, input.Knowledge);
+        // BR-12：舊版命中後即使新版改用不同用詞，仍沿取代關係回答現況。
+        if (overlap < 2 && chain.Count == 1) return Task.FromResult(Answer.NotFound());
+        var current = chain.SingleOrDefault(entry => entry.SupersededById is null);
+        if (current is null) return Task.FromResult(Answer.NotFound());
+        if (chain.Count == 1)
+            return Task.FromResult(new Answer(true, first.Title + "。" + first.Body,
+                [new(first.Id, FirstSentence(first.Body))]));
+        return Task.FromResult(FormatHistory(current, chain));
+    }
+
+    private static List<KnowledgeEntry> FindChain(KnowledgeEntry first, IReadOnlyList<KnowledgeEntry> knowledge)
+    {
+        var chain = new List<KnowledgeEntry> { first };
+        var visited = new HashSet<int> { first.Id };
+        for (var index = 0; index < chain.Count; index++)
+        {
+            var entry = chain[index];
+            var relatedEntries = knowledge.Where(candidate => candidate.ProjectId == first.ProjectId &&
+                (candidate.Id == entry.SupersededById || candidate.SupersededById == entry.Id));
+            foreach (var related in relatedEntries)
+                if (visited.Add(related.Id)) chain.Add(related);
+        }
+        return chain;
+    }
+
+    private static Answer FormatHistory(KnowledgeEntry current, List<KnowledgeEntry> chain)
+    {
+        var history = chain
+            .Where(entry => entry.Id != current.Id)
+            .OrderBy(entry => entry.DecidedAt)
+            .ThenBy(entry => entry.Id)
+            .ToList();
+        var lines = history.Select(entry =>
+            $"- {entry.DecidedAt.AddHours(8):yyyy-MM-dd}「{entry.Title}」：{FirstSentence(entry.Body)}");
+        var answer = $"目前的決定是「{current.Title}」：{current.Body}\n先前的決定（由舊到新）：\n" +
+            string.Join('\n', lines);
+        var citations = new[] { current }
+            .Concat(history)
+            .Select(entry => new Citation(entry.Id, FirstSentence(entry.Body)))
+            .ToList();
+        return new(true, answer, citations);
     }
 }

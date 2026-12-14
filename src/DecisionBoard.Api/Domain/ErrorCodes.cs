@@ -1,0 +1,43 @@
+namespace DecisionBoard.Api.Domain;
+
+public static class ErrorCodes
+{
+    // AI 執行失敗。
+    public const string AiFailed = "ai_failed";
+    // AI 輸出格式不符規格。
+    public const string AiInvalidOutput = "ai_invalid_output";
+    // AI 回應逾時。
+    public const string AiTimeout = "ai_timeout";
+    // 工作已經決定。
+    public const string AlreadyDecided = "already_decided";
+    // 目前階段需要先同意分析。
+    public const string ApprovalRequired = "approval_required";
+    // 子工作尚未完成。
+    public const string ChildrenNotDone = "children_not_done";
+    // 衝突尚未完整裁決。
+    public const string ConflictUnresolved = "conflict_unresolved";
+    // 角色沒有操作權限。
+    public const string Forbidden = "forbidden";
+    // 伺服器發生未預期錯誤。
+    public const string InternalError = "internal_error";
+    // 帳號或密碼錯誤。
+    public const string InvalidCredentials = "invalid_credentials";
+    // 找不到資料或沒有專案成員資格。
+    public const string NotFound = "not_found";
+    // 請求超過頻率限制。
+    public const string RateLimited = "rate_limited";
+    // 相同內容的分析次數已達上限。
+    public const string RunLimitReached = "run_limit_reached";
+    // 工作狀態不允許重跑。
+    public const string RunNotRetryable = "run_not_retryable";
+    // 卡片內容或階段改變，建議已過期。
+    public const string StaleProposal = "stale_proposal";
+    // 流程不允許這條移動路徑。
+    public const string TransitionNotAllowed = "transition_not_allowed";
+    // 尚未登入。
+    public const string Unauthorized = "unauthorized";
+    // 欄位格式或內容類型不符規格。
+    public const string ValidationFailed = "validation_failed";
+    // 卡片已被其他人修改。
+    public const string VersionConflict = "version_conflict";
+}

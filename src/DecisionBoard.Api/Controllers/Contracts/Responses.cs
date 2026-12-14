@@ -1,0 +1,168 @@
+using System.Text.Json;
+using DecisionBoard.Api.Domain;
+using DecisionBoard.Api.Application;
+
+namespace DecisionBoard.Api.Controllers.Contracts;
+
+public record UserResponse(
+    int Id,
+    string UserName,
+    string DisplayName)
+{
+    public static UserResponse From(User entity) => new(
+            entity.Id,
+            entity.UserName,
+            entity.DisplayName);
+}
+
+public record StageResponse(
+    int Id,
+    int ProjectId,
+    ItemKind Kind,
+    string Name,
+    int Order,
+    bool IsInitial,
+    bool IsTerminal,
+    int? AgentId,
+    bool RequiresApproval)
+{
+    public static StageResponse From(Stage entity) => new(
+            entity.Id,
+            entity.ProjectId,
+            entity.Kind,
+            entity.Name,
+            entity.Order,
+            entity.IsInitial,
+            entity.IsTerminal,
+            entity.AgentId,
+            entity.RequiresApproval);
+}
+
+public record StageTransitionResponse(
+    int FromStageId,
+    int ToStageId)
+{
+    public static StageTransitionResponse From(StageTransition entity) => new(
+            entity.FromStageId,
+            entity.ToStageId);
+}
+
+public record WorkItemResponse(
+    int Id,
+    int ProjectId,
+    int Number,
+    ItemKind Kind,
+    int? ParentId,
+    string Title,
+    string Description,
+    int StageId,
+    int ContentVersion,
+    int Version,
+    int CreatedById,
+    DateTime CreatedAt,
+    DateTime UpdatedAt)
+{
+    public static WorkItemResponse From(WorkItem entity) => new(
+            entity.Id,
+            entity.ProjectId,
+            entity.Number,
+            entity.Kind,
+            entity.ParentId,
+            entity.Title,
+            entity.Description,
+            entity.StageId,
+            entity.ContentVersion,
+            entity.Version,
+            entity.CreatedById,
+            entity.CreatedAt,
+            entity.UpdatedAt);
+}
+
+public record KnowledgeEntryResponse(
+    int Id,
+    int ProjectId,
+    string Title,
+    string Body,
+    int? SourceWorkItemId,
+    int DecidedById,
+    DateTime DecidedAt,
+    int? SupersededById,
+    string DecidedBy,
+    int? SourceWorkItemNumber)
+{
+    public static KnowledgeEntryResponse From(
+        KnowledgeEntry entity, string decidedBy, int? sourceWorkItemNumber) => new(
+            entity.Id,
+            entity.ProjectId,
+            entity.Title,
+            entity.Body,
+            entity.SourceWorkItemId,
+            entity.DecidedById,
+            entity.DecidedAt,
+            entity.SupersededById,
+            decidedBy,
+            sourceWorkItemNumber);
+}
+
+public record AiRunResponse(
+    int Id,
+    int ProjectId,
+    int WorkItemId,
+    int StageId,
+    int AgentId,
+    int ContentVersion,
+    RunStatus Status,
+    string? ErrorCode,
+    string Provider,
+    DateTime CreatedAt,
+    int? DecidedById,
+    DateTime? DecidedAt,
+    string? RejectionNote,
+    Proposal? Proposal)
+{
+    public static AiRunResponse From(AiRun entity) => new(
+            entity.Id,
+            entity.ProjectId,
+            entity.WorkItemId,
+            entity.StageId,
+            entity.AgentId,
+            entity.ContentVersion,
+            entity.Status,
+            entity.ErrorCode,
+            entity.Provider,
+            entity.CreatedAt,
+            entity.DecidedById,
+            entity.DecidedAt,
+            entity.RejectionNote,
+            entity.ProposalJson is null ? null :
+            JsonSerializer.Deserialize<Proposal>(entity.ProposalJson, ApiJson.Json));
+}
+
+public record ProjectResponse(int Id, string Name, Role Role);
+
+public record MessageResponse(string Message);
+
+public record BoardResponse(
+    List<StageResponse> Stages,
+    List<StageTransitionResponse> Transitions,
+    List<WorkItemResponse> WorkItems);
+
+public record WorkItemDetailResponse : WorkItemResponse
+{
+    public WorkItemDetailResponse(WorkItemResponse item, List<AiRunResponse> runs, List<WorkItemResponse> children)
+            : base(item)
+    {
+        Runs = runs;
+        Children = children;
+    }
+
+    public List<AiRunResponse> Runs { get; }
+
+    public List<WorkItemResponse> Children { get; }
+}
+
+public record CitationResponse(
+    int KnowledgeId, string Title, string Quote, DateTime DecidedAt,
+    string DecidedBy, int? SourceWorkItemNumber, bool IsCurrent);
+
+public record AskResponse(bool Answered, string Answer, List<CitationResponse> Citations, string Provider);
