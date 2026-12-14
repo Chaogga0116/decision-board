@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import App from './App.vue'
+import AgentAdmin from './components/AgentAdmin.vue'
 import CredentialAdmin from './components/CredentialAdmin.vue'
 import WorkflowAdmin from './components/WorkflowAdmin.vue'
 import { fail, fakeServer } from './fakeServer.js'
 import { clearSession, session } from './session.js'
 import { board } from './testData.js'
-import { click, find, mount, settle } from './testkit.js'
+import { click, find, mount, settle, type } from './testkit.js'
 
 let view
 afterEach(() => { view?.unmount(); clearSession(); localStorage.clear() })
@@ -32,6 +33,29 @@ describe('後台入口', () => {
     await enter(role)
     expect(find(view.root, 'nav button', '後台')).toBeUndefined()
     expect(find(view.root, 'nav button', '看板')).toBeTruthy()
+  })
+})
+
+describe('編輯中的草稿', () => {
+  const agent = (id, name) => ({ id, name, instructions: '指引', mode: 'Plan', allowCreateTasks: false, skillIds: [] })
+  it('刪除別的 Agent 不會清掉正在編輯的內容；處理中不能再動', async () => {
+    session.projectId = 1
+    let release
+    fakeServer({
+      'GET /projects/1/agents': () => [agent(1, '甲'), agent(2, '乙')], 'GET /projects/1/skills': () => [],
+      'DELETE /projects/1/agents/2': () => new Promise((r) => { release = () => r({}) })
+    })
+    view = mount(AgentAdmin)
+    await settle()
+    await click(view.root, 'li button', '編輯')
+    await type(view.root, 'textarea', '我改了很久的指引')
+    find(view.root, 'li:nth-child(2) button', '刪除').click()
+    await settle()
+    expect(view.root.querySelector('section').hasAttribute('inert')).toBe(true)
+    release()
+    await settle()
+    expect(view.root.querySelector('textarea').value).toBe('我改了很久的指引')
+    expect(view.root.querySelector('section').hasAttribute('inert')).toBe(false)
   })
 })
 

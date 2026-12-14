@@ -3,9 +3,13 @@ import { ref } from 'vue'
 import { api } from '../api.js'
 import ModalBox from './ModalBox.vue'
 
-// 新增需求，或在某個需求底下加一張 task。
-const props = defineProps({ projectId: { type: Number, required: true }, parent: { type: Object, default: null } })
-const emit = defineEmits(['close', 'created'])
+// 新增需求，或在某個需求底下加一張 task。onCreated 用屬性接收：還沒完成就關掉視窗，看板也要更新。
+const props = defineProps({
+  projectId: { type: Number, required: true },
+  parent: { type: Object, default: null },
+  onCreated: { type: Function, default: null }
+})
+const emit = defineEmits(['close'])
 const box = ref(null)
 const title = ref('')
 const description = ref('')
@@ -21,7 +25,7 @@ async function submit() {
       kind: props.parent ? 'Task' : 'Story', parentId: props.parent?.id ?? null,
       title: title.value.trim(), description: description.value
     })
-    emit('created')
+    props.onCreated?.()
     box.value?.close()
   } catch (e) {
     error.value = e.title

@@ -146,6 +146,29 @@ describe('小窗和其他畫面一起用', () => {
     expect(view.root.textContent).toContain('被問過')
     widget.unmount()
   })
+  it('待補清單第一次讀取比較慢，晚到時不會蓋掉剛問到的問題', async () => {
+    session.projectId = 1
+    let reads = 0
+    let release
+    fakeServer({
+      'GET /projects/1/knowledge': () => [],
+      'GET /projects/1/knowledge/gaps': () => {
+        reads += 1
+        return reads === 1 ? new Promise((r) => { release = () => r([]) }) : [{ id: 3, question: '客服電話是多少', count: 1 }]
+      },
+      'POST /projects/1/ask': () => ({ answered: false, citations: [], provider: 'demo' })
+    })
+    view = mount(KnowledgeView)
+    const widget = mount(AskWidget)
+    await settle()
+    await click(widget.root, '.ask-open')
+    await click(widget.root, 'button', '客服電話是多少')
+    expect(view.root.textContent).toContain('被問過')
+    release()
+    await settle()
+    expect(view.root.textContent).toContain('被問過')
+    widget.unmount()
+  })
   it('深淺色按鈕是圖示，名稱說明按下去會變成什麼', async () => {
     await start()
     const button = view.root.querySelector('.icon-button')

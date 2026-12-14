@@ -11,12 +11,19 @@ const gaps = ref([])
 const error = ref('')
 const chains = computed(() => buildChains(entries.value))
 
+let asked = 0
+let shown = 0
 async function load() {
+  const mine = ++asked
   try {
-    entries.value = await api.knowledge(session.projectId)
-    gaps.value = await api.gaps(session.projectId)
+    const [known, missing] = await Promise.all([api.knowledge(session.projectId), api.gaps(session.projectId)])
+    if (mine < shown) return // 比畫面舊的回應晚到，不採用
+    shown = mine
+    entries.value = known
+    gaps.value = missing
+    error.value = ''
   } catch (e) {
-    error.value = e.title
+    if (mine > shown) error.value = e.title
   }
 }
 onMounted(load)

@@ -17,7 +17,6 @@ async function run(call) {
   error.value = ''
   try {
     await call()
-    form.value = null
     await load()
   } catch (e) {
     error.value = e.title
@@ -25,14 +24,21 @@ async function run(call) {
     busy.value = false
   }
 }
-const save = () => run(() => api.saveSkill(session.projectId, form.value.id,
-  { name: form.value.name.trim(), instructions: form.value.instructions }))
-const remove = (s) => run(() => api.deleteSkill(session.projectId, s.id))
+const save = () => run(async () => {
+  const { id, name, instructions } = form.value
+  await api.saveSkill(session.projectId, id, { name: name.trim(), instructions })
+  form.value = null
+})
+// 只收起被刪掉的那一份，正在編輯的其他內容要留著。
+const remove = (s) => run(async () => {
+  await api.deleteSkill(session.projectId, s.id)
+  if (form.value?.id === s.id) form.value = null
+})
 onMounted(() => run(load))
 </script>
 
 <template>
-  <section class="stack">
+  <section class="stack" :inert="busy || null">
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="!skills.length" class="empty">還沒有 Skill。新增一個，再讓 Agent 使用它。</p>
     <ul class="plain">

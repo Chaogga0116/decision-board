@@ -7,7 +7,7 @@ import { fail, fakeServer } from './fakeServer.js'
 import { clearSession, session } from './session.js'
 import AskWidget from './components/AskWidget.vue'
 import BoardView from './views/BoardView.vue'
-import { board, detail, entry, item, run } from './testData.js'
+import { board, detail, entry, item, latest, run, stages } from './testData.js'
 import { dateText } from './texts.js'
 import { click, drag, find, mount, settle, type } from './testkit.js'
 
@@ -76,6 +76,85 @@ describe('看板與視窗保持一致', () => {
   })
 })
 
+describe('晚到的回應不會動到後來開的視窗', () => {
+  const start = async (routes) => {
+    signIn()
+    const calls = fakeServer({ ...knowledge, 'GET /projects/1/board': () => board({ latestRuns: [latest()] }), ...routes })
+    view = mount(BoardView)
+    await settle()
+    return calls
+  }
+  const boards = (calls) => calls.filter((c) => c.key === 'GET /projects/1/board').length
+  it('清單還在讀取時開了新增需求，打好的字不會被蓋掉', async () => {
+    const slow = hold()
+    await start({ 'GET /projects/1/runs/11': async () => { await slow.wait; return run() } })
+    await click(view.root, 'button', '看清單並決定')
+    await click(view.root, 'button', '新增需求')
+    await type(view.root, 'dialog input', '我打了很久的標題')
+    slow.release()
+    await settle()
+    expect(view.root.querySelector('dialog input').value).toBe('我打了很久的標題')
+    expect(view.root.textContent).not.toContain('同意並建立')
+  })
+  it('連點兩張卡的清單，開的是後來點的那一張', async () => {
+    const slow = hold()
+    await start({
+      'GET /projects/1/board': () => board({
+        workItems: [item(), item({ id: 9, number: 3, title: '後來點的需求' })],
+        latestRuns: [latest(), latest({ workItemId: 9, runId: 12 })]
+      }),
+      'GET /projects/1/runs/11': async () => { await slow.wait; return run() },
+      'GET /projects/1/runs/12': () => run({ id: 12, workItemId: 9 })
+    })
+    const buttons = [...view.root.querySelectorAll('.strip-wait button')]
+    buttons[0].click()
+    buttons[1].click()
+    await settle()
+    slow.release()
+    await settle()
+    expect(view.root.querySelector('dialog h2').textContent).toContain('後來點的需求')
+  })
+  it('連點兩張卡的清單，先點的那張先回來也不會搶先打開', async () => {
+    const slow = hold()
+    await start({
+      'GET /projects/1/board': () => board({
+        workItems: [item(), item({ id: 9, number: 3, title: '後來點的需求' })],
+        latestRuns: [latest(), latest({ workItemId: 9, runId: 12 })]
+      }),
+      'GET /projects/1/runs/11': () => run(),
+      'GET /projects/1/runs/12': async () => { await slow.wait; return run({ id: 12, workItemId: 9 }) }
+    })
+    const buttons = [...view.root.querySelectorAll('.strip-wait button')]
+    buttons[0].click()
+    buttons[1].click()
+    await settle()
+    expect(view.root.querySelector('dialog')).toBeNull()
+    slow.release()
+    await settle()
+    expect(view.root.querySelector('dialog h2').textContent).toContain('後來點的需求')
+  })
+  it('同意或新增還沒完成就關掉視窗，完成後看板仍會更新', async () => {
+    const slow = hold()
+    const calls = await start({
+      'GET /projects/1/runs/11': () => run({ proposal: { ...run().proposal, conflicts: [] } }),
+      'POST /projects/1/runs/11/approve': async () => { await slow.wait; return item() },
+      'POST /projects/1/work-items': async () => { await slow.wait; return item() }
+    })
+    await click(view.root, 'button', '看清單並決定')
+    await click(view.root, 'button', '同意並建立 2 張 task')
+    await click(view.root, 'dialog button[aria-label="關閉"]')
+    await click(view.root, 'button', '新增需求')
+    await type(view.root, 'dialog input', '新卡')
+    await click(view.root, 'dialog button[type="submit"]')
+    await click(view.root, 'dialog button[aria-label="關閉"]')
+    const before = boards(calls)
+    slow.release()
+    await settle()
+    expect(boards(calls) - before).toBe(2)
+    expect(view.root.textContent).toContain('建立了 2 張 task')
+  })
+})
+
 describe('分析中的意外', () => {
   const open = async (routes) => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -133,6 +212,24 @@ it('儲存遇到別人先改過，重新讀取後打好的字還在，也看得�
   await click(view.root, '[role="alert"] button', '重新讀取')
   expect(view.root.querySelector('textarea').value).toBe('我打了很久的內容')
   expect(view.root.textContent).toContain('別人的標題')
+})
+
+it('階段已經不綁 Agent 時，作廢的工作不會給一個按了沒用的「重新產生」', async () => {
+  signIn()
+  const stale = { latestRuns: [latest({ status: 'Stale' })] }
+  fakeServer({ ...knowledge, 'GET /projects/1/board': () => board(stale) })
+  view = mount(BoardView)
+  await settle()
+  expect(find(view.root, 'button', '重新產生')).toBeTruthy()
+  view.unmount()
+  fakeServer({
+    ...knowledge,
+    'GET /projects/1/board': () => board({ ...stale, stages: stages.map((s) => ({ ...s, agentId: null, requiresApproval: false })) })
+  })
+  view = mount(BoardView)
+  await settle()
+  expect(view.root.textContent).toContain('這份已作廢')
+  expect(find(view.root, 'button', '重新產生')).toBeUndefined()
 })
 
 it('連按兩下只會新增一張卡片、補一筆決定', async () => {

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DecisionBoard.Api.Application;
 
 // 讀取與整份儲存專案流程，先驗證規則，再於同一交易替換階段與路徑。
-public class WorkflowService(BoardDb db)
+public class WorkflowService(BoardDb db, AiRunService runs)
 {
     public async Task<WorkflowResponse> GetAsync(int projectId)
     {
@@ -64,6 +64,10 @@ public class WorkflowService(BoardDb db)
             .Where(path => ids.Contains(path.FromStageId) || ids.Contains(path.ToStageId))
             .ExecuteDeleteAsync();
         db.Stages.RemoveRange(removed);
+        await runs.MarkReviewsStaleAsync(stages
+            .Where(stage => request.Stages.Any(input => input.Id == stage.Id && input.AgentId != stage.AgentId))
+            .Select(stage => stage.Id)
+            .ToArray());
         var byKey = new Dictionary<string, Stage>();
         foreach (var input in request.Stages)
         {

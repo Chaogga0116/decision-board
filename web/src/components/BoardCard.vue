@@ -12,6 +12,7 @@ const props = defineProps({
   run: { type: Object, default: null },
   review: { type: Object, default: null },
   canEdit: Boolean,
+  canRetry: Boolean,
   canApprove: Boolean,
   busy: Boolean,
   dim: Boolean
@@ -38,7 +39,7 @@ function start(event) {
       <span class="card-title">{{ item.title }}</span>
       <span class="card-foot"><UserTag :name="assignee" /><span>{{ ageText(item.updatedAt) }}</span></span>
     </div>
-    <RunStrip :run="run" :review="review" :can-edit="canEdit" :can-approve="canApprove" :busy="busy"
+    <RunStrip :run="run" :review="review" :can-retry="canRetry" :can-approve="canApprove" :busy="busy"
       @open-plan="$emit('open-plan')" @open-review="$emit('open-review')" @retry="$emit('retry')" />
   </li>
 </template>

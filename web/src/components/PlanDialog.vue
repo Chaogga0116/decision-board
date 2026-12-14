@@ -6,14 +6,16 @@ import ModalBox from './ModalBox.vue'
 import StaleNotice from './StaleNotice.vue'
 
 // AI 的清單：先處理會改到的舊決定，再勾要建立的 task，最後一次同意。
+// onDone 用屬性接收：同意還沒完成就關掉視窗，完成後也要能通知看板。
 const props = defineProps({
   projectId: { type: Number, required: true },
   item: { type: Object, required: true },
   run: { type: Object, required: true },
   knowledge: { type: Array, default: () => [] },
-  canApprove: Boolean
+  canApprove: Boolean,
+  onDone: { type: Function, default: null }
 })
-const emit = defineEmits(['close', 'done', 'reload'])
+const emit = defineEmits(['close', 'reload'])
 const box = ref(null)
 const proposal = props.run.proposal
 const everything = proposal.tasks.map((_, index) => index)
@@ -35,7 +37,7 @@ async function act(call, message) {
   error.value = null
   try {
     await call()
-    emit('done', message)
+    props.onDone?.(message)
     box.value?.close()
   } catch (e) {
     error.value = e

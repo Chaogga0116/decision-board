@@ -33,7 +33,7 @@ async function save(gap) {
     <h2>待補的知識</h2>
     <p class="muted">有人問過、但還查不到答案的問題。補上決定後，同樣的問題就答得出來。</p>
     <p v-if="!gaps.length" class="empty">目前沒有待補的問題。點右下角的圖示問一個查不到的問題，就會列在這裡。</p>
-    <ul class="plain">
+    <ul class="plain" :inert="busy || null">
       <li v-for="g in gaps" :key="g.id" class="surface stack">
         <p class="text">{{ g.question }}</p>
         <p class="entry-meta">被問過 <span class="mono">{{ g.count }}</span> 次</p>

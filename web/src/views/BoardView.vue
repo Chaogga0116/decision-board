@@ -53,14 +53,16 @@ async function load() {
   const mine = ++asked
   try {
     const [latest, entries] = await Promise.all([api.board(session.projectId), api.knowledge(session.projectId)])
-    if (mine < shown) return // 比畫面舊的回應晚到，不採用
+    if (mine < shown) return true // 比畫面舊的回應晚到，不採用
     shown = mine
     board.value = latest
     knowledge.value = entries
     error.value = ''
     if (latest.latestRuns.some((r) => isWorking(r.status))) poller.start()
+    return true
   } catch (e) {
-    error.value = e.title
+    if (mine > shown) error.value = e.title
+    return false
   }
 }
 
@@ -105,12 +107,18 @@ const finish = (story) => {
   const end = board.value.stages.filter((s) => s.kind === 'Story' && s.isTerminal).sort((a, b) => a.order - b.order)[0]
   return act(() => api.moveItem(session.projectId, story.id, end.id, story.version))
 }
+let wanted = 0
 async function openRun(type, runId, item) {
-  await act(async () => {
-    const run = await api.run(session.projectId, runId)
-    knowledge.value = await api.knowledge(session.projectId)
+  const mine = ++wanted
+  const before = open.value
+  try {
+    const [run, ready] = await Promise.all([api.run(session.projectId, runId), load()])
+    // 等待時又點了別張，或已經開了別的視窗，就不要蓋掉它。
+    if (!ready || mine !== wanted || open.value !== before) return
     open.value = { type, run, item: board.value.workItems.find((i) => i.id === item.id) }
-  })
+  } catch (e) {
+    error.value = e.title
+  }
 }
 const toggleAll = (value) => lanes.value.forEach((lane) => { collapsed[lane.key] = value })
 const toggleMine = () => { filter.assignee = filter.assignee === session.user.id ? null : session.user.id }

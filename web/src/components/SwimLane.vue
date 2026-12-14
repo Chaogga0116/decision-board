@@ -25,6 +25,7 @@ const stageOf = (item) => props.board.stages.find((s) => s.id === item.stageId)
 const cardsIn = (column) => props.lane.cards.filter((c) => column.stages[c.kind]?.id === c.stageId)
 const runOf = (item) => props.board.latestRuns.find((r) => r.workItemId === item.id) || null
 const reviewOf = (item) => props.board.reviews.find((r) => r.workItemId === item.id) || null
+const canRetry = (item) => props.canEdit && !!stageOf(item)?.agentId
 const nameOf = (id) => props.board.members.find((m) => m.id === id)?.displayName || ''
 const done = computed(() => props.lane.cards.filter((c) => stageOf(c)?.isTerminal).length)
 const open = computed(() => story.value && props.canEdit && !stageOf(story.value).isTerminal)
@@ -65,14 +66,15 @@ const drop = (column) => { if (blockOf(column) === '') emit('drop', props.drag, 
       <span class="muted"><span class="mono">{{ dateText(chain.current.decidedAt) }}</span> {{ chain.current.decidedBy }}</span>
       <span v-if="chain.older.length" class="changed">改過 {{ chain.older.length }} 次，看以前的</span>
     </button>
-    <RunStrip v-if="story" class="lane-strip" :run="runOf(story)" :can-edit="canEdit" :can-approve="canApprove" :busy="busy"
+    <RunStrip v-if="story" class="lane-strip" :run="runOf(story)" :can-retry="canRetry(story)" :can-approve="canApprove" :busy="busy"
       @open-plan="$emit('open-run', 'plan', runOf(story), story)" @retry="$emit('retry', story)" />
     <div v-if="!collapsed" class="cells">
       <ul v-for="c in columns" :key="c.name" class="cell" :aria-label="c.name"
         :class="[`tone-${c.tone}`, { ok: blockOf(c) === '', no: blockOf(c) && !cardsIn(c).some((i) => i.id === drag.id) }]" @dragover="over($event, c)" @drop.prevent="drop(c)">
         <li v-if="blockOf(c) != null && blockOf(c) !== '-'" class="drop-hint">{{ blockOf(c) || '放這裡' }}</li>
         <BoardCard v-for="i in cardsIn(c)" :key="i.id" :item="i" :assignee="nameOf(i.assigneeId)" :run="runOf(i)"
-          :review="reviewOf(i)" :can-edit="canEdit" :can-approve="canApprove" :busy="busy" :dim="isDim(i)"
+          :review="reviewOf(i)" :can-edit="canEdit" :can-retry="canRetry(i)" :can-approve="canApprove" :busy="busy"
+          :dim="isDim(i)"
           @open="$emit('open', i)" @drag="$emit('drag', i)" @drag-end="$emit('drag-end')"
           @open-plan="$emit('open-run', 'plan', runOf(i), i)" @open-review="$emit('open-run', 'review', reviewOf(i), i)"
           @retry="$emit('retry', i)" />

@@ -9,9 +9,10 @@ namespace DecisionBoard.Api.Application;
 // 負責 AI 工作的排入、重跑與過期處理；提交完成後才通知背景工作。
 public class AiRunService(BoardDb db, RunQueue queue)
 {
+    // 有說明的是核對工作；階段換過用途時，核對通過不能當成提案已同意，反過來也一樣。
     public Task<bool> HasApprovalAsync(WorkItem item, int stageId) => db.AiRuns.AnyAsync(run =>
         run.ProjectId == item.ProjectId && run.WorkItemId == item.Id && run.StageId == stageId &&
-        run.ContentVersion == item.ContentVersion && run.Status == RunStatus.Approved);
+        run.ContentVersion == item.ContentVersion && run.Note == null && run.Status == RunStatus.Approved);
 
     // BR-22：核對看的是「這次做的」，所以只認最近一次的結果；提案只要內容沒變就沿用。
     public async Task<bool> IsClearedAsync(WorkItem item, Stage stage)
@@ -19,7 +20,7 @@ public class AiRunService(BoardDb db, RunQueue queue)
         if (!await IsReviewStageAsync(stage)) return await HasApprovalAsync(item, stage.Id);
         var latest = await db.AiRuns
             .Where(run => run.ProjectId == item.ProjectId && run.WorkItemId == item.Id && run.StageId == stage.Id &&
-                run.ContentVersion == item.ContentVersion)
+                run.ContentVersion == item.ContentVersion && run.Note != null)
             .OrderByDescending(run => run.Id)
             .Select(run => (RunStatus?)run.Status)
             .FirstOrDefaultAsync();
@@ -37,6 +38,12 @@ public class AiRunService(BoardDb db, RunQueue queue)
         .Where(run => run.WorkItemId == workItemId &&
             (run.Status == RunStatus.Queued || run.Status == RunStatus.Running ||
              run.Status == RunStatus.AwaitingApproval))
+        .ExecuteUpdateAsync(update => update.SetProperty(run => run.Status, RunStatus.Stale));
+
+    // BR-05：核對結果會自己移動卡片，階段改綁當下就作廢進行中的核對，換回來也不會復活。
+    public Task MarkReviewsStaleAsync(IReadOnlyCollection<int> stageIds) => db.AiRuns
+        .Where(run => stageIds.Contains(run.StageId) && run.Note != null &&
+            (run.Status == RunStatus.Queued || run.Status == RunStatus.Running))
         .ExecuteUpdateAsync(update => update.SetProperty(run => run.Status, RunStatus.Stale));
 
     public Task ReleaseAsStaleAsync(int runId) => db.AiRuns
@@ -77,12 +84,12 @@ public class AiRunService(BoardDb db, RunQueue queue)
             .SingleOrDefaultAsync(item => item.ProjectId == projectId && item.Id == workItemId)
             ?? throw new DomainException(ErrorCodes.NotFound, 404, "找不到卡片");
         var stage = await db.Stages.SingleAsync(stage => stage.ProjectId == projectId && stage.Id == item.StageId);
-        // BR-11：只檢查所在階段與目前內容，舊版本已同意不應擋住重新分析。
+        // BR-11：只檢查所在階段與目前內容，舊版本已同意、更早一次核對通過，都不應擋住重新分析。
         var blocked = await db.AiRuns.AnyAsync(run => run.ProjectId == projectId &&
             run.WorkItemId == workItemId && run.StageId == stage.Id && run.ContentVersion == item.ContentVersion &&
             (run.Status == RunStatus.Queued || run.Status == RunStatus.Running ||
-             run.Status == RunStatus.AwaitingApproval || run.Status == RunStatus.Approved));
-        if (!stage.AgentId.HasValue || blocked)
+             run.Status == RunStatus.AwaitingApproval));
+        if (!stage.AgentId.HasValue || blocked || await IsClearedAsync(item, stage))
             throw WorkflowError(ErrorCodes.RunNotRetryable);
         var previous = await db.AiRuns
             .Where(run => run.ProjectId == projectId && run.WorkItemId == workItemId && run.StageId == stage.Id)

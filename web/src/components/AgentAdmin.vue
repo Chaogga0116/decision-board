@@ -21,7 +21,6 @@ async function run(call) {
   error.value = ''
   try {
     await call()
-    form.value = null
     await load()
   } catch (e) {
     error.value = e.title
@@ -29,17 +28,22 @@ async function run(call) {
     busy.value = false
   }
 }
-const save = () => run(() => {
+const save = () => run(async () => {
   const { id, name, instructions, mode, skillIds } = form.value
   const allowCreateTasks = mode === 'Plan' && form.value.allowCreateTasks
-  return api.saveAgent(session.projectId, id, { name: name.trim(), instructions, mode, allowCreateTasks, skillIds })
+  await api.saveAgent(session.projectId, id, { name: name.trim(), instructions, mode, allowCreateTasks, skillIds })
+  form.value = null
 })
-const remove = (a) => run(() => api.deleteAgent(session.projectId, a.id))
+// 只收起被刪掉的那一份，正在編輯的其他內容要留著。
+const remove = (a) => run(async () => {
+  await api.deleteAgent(session.projectId, a.id)
+  if (form.value?.id === a.id) form.value = null
+})
 onMounted(() => run(load))
 </script>
 
 <template>
-  <section class="stack">
+  <section class="stack" :inert="busy || null">
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="!agents.length" class="empty">還沒有 Agent。新增一個，才能綁到流程的階段上。</p>
     <ul class="plain">

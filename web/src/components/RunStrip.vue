@@ -6,7 +6,7 @@ import { aiErrorText, isWorking } from '../texts.js'
 const props = defineProps({
   run: { type: Object, default: null },
   review: { type: Object, default: null },
-  canEdit: Boolean,
+  canRetry: Boolean, // 能動手，而且階段還綁著 Agent
   canApprove: Boolean,
   busy: Boolean
 })
@@ -28,7 +28,7 @@ const summary = computed(() => [
   props.run.conflicts ? `會改到 ${props.run.conflicts} 筆舊決定` : ''
 ].filter(Boolean).join('，') || '沒有衝突，也不用拆 task')
 const stopped = computed(() => ({
-  Failed: reviewing.value ? '核對沒有完成' : 'AI 沒有完成', Stale: '內容改過，這份已作廢', Rejected: '清單已退回'
+  Failed: reviewing.value ? '核對沒有完成' : 'AI 沒有完成', Stale: '內容或流程改過，這份已作廢', Rejected: '清單已退回'
 }[props.run.status]))
 const tone = computed(() => {
   if (pending.value) return working.value ? 'ai' : { AwaitingApproval: 'wait', Failed: 'bad' }[props.run.status] || 'soft'
@@ -51,7 +51,7 @@ const tone = computed(() => {
     <template v-else-if="pending">
       <b>{{ stopped }}</b>
       <p v-if="run.status === 'Failed'">{{ aiErrorText(run.errorCode) }}</p>
-      <button v-if="canEdit" type="button" class="small quiet" :disabled="busy" @click="$emit('retry')">重新產生</button>
+      <button v-if="canRetry" type="button" class="small quiet" :disabled="busy" @click="$emit('retry')">重新產生</button>
     </template>
     <p v-else class="strip-line">
       <b>{{ review.passed ? 'AI 核對通過' : `${review.findings} 項不符，已退回` }}</b>

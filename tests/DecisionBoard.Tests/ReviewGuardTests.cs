@@ -20,11 +20,17 @@ public class ReviewGuardTests
     private static JsonNode TaskStage(JsonNode flow, int order) => flow["stages"]!.AsArray()
         .Single(stage => stage!["kind"]!.ToString() == "Task" && Id(stage, "order") == order)!;
 
-    private static async Task Bind(HttpClient client, int order, int? agentId)
+    private static Task Bind(HttpClient client, int order, int? agentId) => Bind(client, "Task", order, agentId);
+
+    private static Task BindStory(HttpClient client, int order, int? agentId) => Bind(client, "Story", order, agentId);
+
+    private static async Task Bind(HttpClient client, string kind, int order, int? agentId)
     {
         var flow = await Workflow(client);
-        TaskStage(flow, order)["agentId"] = agentId;
-        TaskStage(flow, order)["requiresApproval"] = agentId.HasValue;
+        var stage = flow["stages"]!.AsArray()
+            .Single(stage => stage!["kind"]!.ToString() == kind && Id(stage, "order") == order)!;
+        stage["agentId"] = agentId;
+        stage["requiresApproval"] = agentId.HasValue;
         await Json(await client.PutAsJsonAsync(Root + "workflow", flow));
     }
 
@@ -123,11 +129,12 @@ public class ReviewGuardTests
         Assert.Equal(2, calls);
     }
 
-    // BR-05：核對途中階段改成不核對（或換了 Agent），晚到的結果作廢，卡片不動。
+    // BR-05：核對途中階段改成不核對、換了 Agent，或換掉又換回來，晚到的結果都作廢，卡片不動。
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Review_StageReboundWhileRunning_LateResultIsStaleAndCardStays(bool otherAgent)
+    [InlineData("解除")]
+    [InlineData("換人")]
+    [InlineData("換掉又換回來")]
+    public async Task Review_StageReboundWhileRunning_LateResultIsStaleAndCardStays(string change)
     {
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -145,11 +152,13 @@ public class ReviewGuardTests
         var board = await Board(client);
         var moved = await Move(client, Card(board, 6), Stage(board, "Task", 2), DefaultNote);
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var agent = otherAgent
+        var original = await ReviewerId(client);
+        var agent = change != "解除"
             ? Id(await Json(await client.PostAsJsonAsync(Root + "agents",
                 new { name = "另一位", instructions = "指引", mode = "Review", allowCreateTasks = false, skillIds = Array.Empty<int>() })))
             : (int?)null;
         await Bind(client, 2, agent);
+        if (change == "換掉又換回來") await Bind(client, 2, original);
         gate.SetResult();
         var run = await Settled(client, Id((await Detail(client, moved))["runs"]![0]!));
         Assert.Equal("Stale", run["status"]!.ToString());
@@ -157,6 +166,50 @@ public class ReviewGuardTests
         var after = await Detail(client, moved);
         Assert.Equal(Id(moved, "stageId"), Id(after, "stageId"));
         Assert.Equal(Id(moved, "version"), Id(after, "version"));
+    }
+
+    // BR-11：核對只看最近一次；更早那次通過，不能擋住這次失敗後的重新核對。
+    [Fact]
+    public async Task Retry_AfterNewReviewFailed_IsAllowedDespiteEarlierPass()
+    {
+        var calls = 0;
+        var ai = new ControlledAi
+        {
+            Review = (_, _) => Interlocked.Increment(ref calls) == 2
+                ? Task.FromException<Review>(new InvalidOperationException("替身故障"))
+                : Task.FromResult(Pass)
+        };
+        using var app = new TestApp { Provider = ai };
+        using var client = await app.Login();
+        var board = await Board(client);
+        var (passed, _) = await SubmitForReview(client, Card(board, 6), Stage(board, "Task", 2), "第一次的說明");
+        var (again, failed) = await SubmitForReview(client, passed, Stage(board, "Task", 2), "第二次的說明");
+        Assert.Equal("Failed", failed["status"]!.ToString());
+        var retry = await Settled(client, Id(await Json(await client.PostAsJsonAsync($"{Root}work-items/{Id(again)}/runs", new { }))));
+        Assert.Equal("第二次的說明", retry["note"]!.ToString());
+        Assert.Equal("Approved", retry["status"]!.ToString());
+        Assert.Equal(Stage(board, "Task", 3), Id(await Detail(client, again), "stageId"));
+    }
+
+    // BR-04：同一個階段換了用途，整理需求的同意不能當成核對通過，反過來也一樣。
+    [Fact]
+    public async Task Clearance_DoesNotCarryOverWhenStageChangesPurpose()
+    {
+        using var app = new TestApp { Provider = PassingReviewer() };
+        using var client = await app.Login();
+        var board = await Board(client);
+        var (item, run) = await Propose(client);
+        item = await Json(await client.PostAsJsonAsync($"{Root}runs/{Id(run)}/approve", Approval(item, run)));
+        var planner = Id(run, "agentId");
+        await BindStory(client, 1, await ReviewerId(client));
+        await BindStory(client, 2, null);
+        await Error(await client.PostAsJsonAsync($"{Root}work-items/{Id(item)}/move",
+            MoveBody(item, Stage(board, "Story", 2))), 409, "approval_required");
+        var task = (await SubmitForReview(client, Card(board, 6), Stage(board, "Task", 2))).Item;
+        await Bind(client, 2, planner);
+        var back = await Move(client, task, Stage(board, "Task", 2));
+        Assert.Equal("Plan", (await Board(client))["latestRuns"]!.AsArray()
+            .Single(latest => Id(latest!, "workItemId") == Id(back))!["mode"]!.ToString());
     }
 
     // 離開過就不再是「這次移動的結果」：繞一圈回到同一欄，舊報告只留在歷史裡。

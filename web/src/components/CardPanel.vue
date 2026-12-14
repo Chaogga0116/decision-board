@@ -56,7 +56,7 @@ async function load() {
     slow.value = false
     if (current.value && isWorking(current.value.status)) poller.start(() => { slow.value = true })
   } catch (e) {
-    error.value = e
+    if (mine > shown) error.value = e
   }
 }
 async function act(call) {
@@ -85,7 +85,7 @@ onMounted(load)
     <template v-if="item">
       <p class="row"><span class="chip">{{ stage?.name }}</span><UserTag :name="assignee" /></p>
       <CardContent :item="item" :editable="canEdit()" :busy="busy" @save="save" />
-      <RunStrip :run="current" :review="review" :can-edit="canEdit()" :can-approve="isOwner()" :busy="busy"
+      <RunStrip :run="current" :review="review" :can-retry="canEdit() && !!stage?.agentId" :can-approve="isOwner()" :busy="busy"
         @open-plan="emit('open-plan', current.id, item)" @open-review="emit('open-review', review.runId, item)" @retry="retry" />
       <p v-if="slow" class="notice">AI 比預期久。<button type="button" class="link" @click="load">重新讀取</button></p>
       <div v-if="needsRun" class="row">

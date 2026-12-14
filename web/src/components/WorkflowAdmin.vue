@@ -41,7 +41,8 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="stack">
+  <!-- 儲存會用伺服器回來的內容換掉整份草稿，所以這段時間先不能改 -->
+  <section class="stack" :inert="busy || null">
     <p class="muted">流程整份一起存、整份檢查。不符合的地方會一條一條列在下面。</p>
     <template v-if="draft">
       <div v-for="kind in ['Story', 'Task']" :key="kind" class="surface stack">
