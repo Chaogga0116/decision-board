@@ -28,7 +28,10 @@ public class ProjectAccess(BoardDb db)
         return query.ToListAsync();
     }
 
-    public async Task<BoardResponse> BoardAsync(int projectId)
+    // 卡片、AI 工作與核對報告要是同一刻的，否則畫面會以為沒有工作在跑而停止更新。
+    public Task<BoardResponse> BoardAsync(int projectId) => db.SnapshotAsync(() => ReadBoardAsync(projectId));
+
+    private async Task<BoardResponse> ReadBoardAsync(int projectId)
     {
         var stages = await db.Stages
             .Where(stage => stage.ProjectId == projectId)

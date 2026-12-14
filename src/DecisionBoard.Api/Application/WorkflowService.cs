@@ -8,7 +8,9 @@ namespace DecisionBoard.Api.Application;
 // 讀取與整份儲存專案流程，先驗證規則，再於同一交易替換階段與路徑。
 public class WorkflowService(BoardDb db, AiRunService runs)
 {
-    public async Task<WorkflowResponse> GetAsync(int projectId)
+    public Task<WorkflowResponse> GetAsync(int projectId) => db.SnapshotAsync(() => ReadAsync(projectId));
+
+    private async Task<WorkflowResponse> ReadAsync(int projectId)
     {
         var version = await db.Projects
             .Where(project => project.Id == projectId)

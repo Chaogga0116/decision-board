@@ -150,7 +150,10 @@ public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
         db.WorkItems.AnyAsync(item => item.ProjectId == projectId && item.ParentId == workItemId &&
             !db.Stages.Any(stage => stage.ProjectId == projectId && stage.Id == item.StageId && stage.IsTerminal));
 
-    public async Task<WorkItemDetailResponse> DetailAsync(int projectId, int workItemId)
+    public Task<WorkItemDetailResponse> DetailAsync(int projectId, int workItemId) =>
+        db.SnapshotAsync(() => ReadDetailAsync(projectId, workItemId));
+
+    private async Task<WorkItemDetailResponse> ReadDetailAsync(int projectId, int workItemId)
     {
         var item = await GetWorkItemAsync(projectId, workItemId);
         var runs = await db.AiRuns

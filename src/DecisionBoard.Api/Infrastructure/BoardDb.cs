@@ -1,4 +1,5 @@
 using DecisionBoard.Api.Domain;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -29,6 +30,23 @@ public class BoardDb(DbContextOptions<BoardDb> options) : DbContext(options)
     public DbSet<QaRecord> QaRecords => Set<QaRecord>();
 
     public DbSet<AiCredential> AiCredentials => Set<AiCredential>();
+
+    // 一個回應由好幾個查詢拼成時使用：全部讀同一個時間點的資料，期間別人照常寫入（WAL）。
+    public async Task<T> SnapshotAsync<T>(Func<Task<T>> read)
+    {
+        await Database.OpenConnectionAsync();
+        try
+        {
+            var connection = (SqliteConnection)Database.GetDbConnection();
+            await using var snapshot = connection.BeginTransaction(deferred: true);
+            await using var scope = await Database.UseTransactionAsync(snapshot);
+            return await read();
+        }
+        finally
+        {
+            await Database.CloseConnectionAsync();
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

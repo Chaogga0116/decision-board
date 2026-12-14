@@ -28,7 +28,7 @@ const summary = computed(() => [
   props.run.conflicts ? `會改到 ${props.run.conflicts} 筆舊決定` : ''
 ].filter(Boolean).join('，') || '沒有衝突，也不用拆 task')
 const stopped = computed(() => ({
-  Failed: reviewing.value ? '核對沒有完成' : 'AI 沒有完成', Stale: '內容或流程改過，這份已作廢', Rejected: '清單已退回'
+  Failed: reviewing.value ? '核對沒有完成' : 'AI 沒有完成', Stale: '內容、流程或決定改過，這份已作廢', Rejected: '清單已退回'
 }[props.run.status]))
 const tone = computed(() => {
   if (pending.value) return working.value ? 'ai' : { AwaitingApproval: 'wait', Failed: 'bad' }[props.run.status] || 'soft'

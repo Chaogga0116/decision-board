@@ -47,6 +47,16 @@ describe('看板的規則', () => {
     expect(dropBlock(item(), review, data, latest({ status: 'Approved' }))).toBe('')
     expect(dropBlock(item(), todo, data, latest())).toBe('')
   })
+  it('階段換過用途，先前的同意或核對通過不能拿來往後', () => {
+    const data = board()
+    const [, doing, review, next] = buildColumns(data.stages, data.agents)
+    const checking = item({ stageId: review.stages.Story.id })
+    expect(dropBlock(checking, next, data, latest({ status: 'Approved', mode: 'Plan' }))).toBe('AI 核對通過才能往後')
+    expect(dropBlock(checking, next, data, latest({ status: 'Approved', mode: 'Review' }))).toBe('')
+    expect(dropBlock(checking, next, data, null)).toBe('AI 核對通過才能往後')
+    expect(dropBlock(item({ stageId: doing.stages.Story.id }), review, data, latest({ status: 'Approved', mode: 'Review' })))
+      .toContain('先同意清單')
+  })
   it('搜尋比對編號、標題與內容', () => {
     const none = { assignee: null, waiting: false, q: '' }
     expect(matches(item(), { ...none, q: '#2' }, new Set())).toBe(true)

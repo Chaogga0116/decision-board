@@ -78,8 +78,8 @@ dotnet run --project src/DecisionBoard.Api
 
 ## 測試
 
-- `dotnet test tests/DecisionBoard.Tests`：370 個後端測試，含正常流程、失敗情境、權限與同時操作。
-- 畫面測試需要 Node.js（開發時用 24 版）：`cd web`、`npm ci`、`npm test`，80 個。
+- `dotnet test tests/DecisionBoard.Tests`：374 個後端測試，含正常流程、失敗情境、權限與同時操作。
+- 畫面測試需要 Node.js（開發時用 24 版）：`cd web`、`npm ci`、`npm test`，81 個。
 - 所有測試都不連外，也不需要 AI 金鑰。
 
 ## 接上真的 AI（選用）

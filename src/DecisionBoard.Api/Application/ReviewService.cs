@@ -11,6 +11,16 @@ public class ReviewService(BoardDb db, WorkItemService workItems, RunQueue queue
     public async Task CompleteAsync(AiRun run, ReviewReport report, string provider, string? model)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
+        // BR-05：比對過的決定在途中被取代，相符或不符都不算數；標成過期，讓人用新的決定重新核對。
+        if (await db.KnowledgeEntries.AnyAsync(entry =>
+            report.CheckedIds.Contains(entry.Id) && entry.SupersededById != null))
+        {
+            await db.AiRuns
+                .Where(saved => saved.Id == run.Id && saved.Status == RunStatus.Running)
+                .ExecuteUpdateAsync(update => update.SetProperty(saved => saved.Status, RunStatus.Stale));
+            await transaction.CommitAsync();
+            return;
+        }
         // BR-05：核對途中卡片被移走、改過內容，或階段改綁別的 Agent，工作已是過期，晚到的結果不採用。
         var claimed = await db.AiRuns
             .Where(saved => saved.Id == run.Id && saved.Status == RunStatus.Running)

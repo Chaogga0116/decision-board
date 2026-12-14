@@ -45,8 +45,10 @@ export function dropBlock(item, column, board, run) {
   if (!target || target.id === item.stageId) return '-'
   if (!board.transitions.some((t) => t.fromStageId === item.stageId && t.toStageId === target.id)) return '-'
   const from = board.stages.find((s) => s.id === item.stageId)
-  if (from.requiresApproval && target.order > from.order && run?.status !== 'Approved') {
-    if (run?.mode === 'Review') return 'AI 核對通過才能往後'
+  const mode = board.agents.find((a) => a.id === from.agentId)?.mode
+  // 階段換過用途，先前那種結果不算數，和伺服器的判斷一致。
+  if (from.requiresApproval && target.order > from.order && (run?.status !== 'Approved' || run.mode !== mode)) {
+    if (mode === 'Review') return 'AI 核對通過才能往後'
     return isWorking(run?.status) ? 'AI 還在整理' : '先同意清單才能往後'
   }
   return ''
