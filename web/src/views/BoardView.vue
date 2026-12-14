@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { buildColumns, buildLanes, matches, moveAsk } from '../board.js'
 import { buildChains } from '../chains.js'
+import { latestOnly } from '../latestOnly.js'
 import { canEdit, isOwner, session } from '../session.js'
 import { isWorking } from '../texts.js'
 import { usePolling } from '../usePolling.js'
@@ -16,7 +17,8 @@ import SwimLane from '../components/SwimLane.vue'
 
 const board = ref(null)
 const knowledge = ref([])
-const error = ref('')
+const error = ref('') // 操作失敗的原因，到下一次操作才清掉
+const loadError = ref('') // 看板沒讀到，讀到了就清掉
 const toast = ref('')
 const drag = ref(null)
 const busy = ref(false)
@@ -47,21 +49,19 @@ const poller = usePolling(async () => {
   return !board.value.latestRuns.some((r) => isWorking(r.status))
 }, { maxTicks: Infinity }) // AI 工作逾時就會變成失敗，所以一定會停
 
-let asked = 0
-let shown = 0
+const take = latestOnly()
 async function load() {
-  const mine = ++asked
+  const accept = take()
   try {
     const [latest, entries] = await Promise.all([api.board(session.projectId), api.knowledge(session.projectId)])
-    if (mine < shown) return true // 比畫面舊的回應晚到，不採用
-    shown = mine
+    if (!accept()) return true
     board.value = latest
     knowledge.value = entries
-    error.value = ''
+    loadError.value = ''
     if (latest.latestRuns.some((r) => isWorking(r.status))) poller.start()
     return true
   } catch (e) {
-    if (mine > shown) error.value = e.title
+    if (accept()) loadError.value = e.title
     return false
   }
 }
@@ -79,6 +79,7 @@ function askMove(item, stage) {
 }
 async function act(call, onFail = (e) => { error.value = e.title }) {
   busy.value = true
+  error.value = ''
   try {
     await call()
     await load()
@@ -111,6 +112,7 @@ let wanted = 0
 async function openRun(type, runId, item) {
   const mine = ++wanted
   const before = open.value
+  error.value = ''
   try {
     const [run, ready] = await Promise.all([api.run(session.projectId, runId), load()])
     // 等待時又點了別張，或已經開了別的視窗，就不要蓋掉它。
@@ -128,7 +130,8 @@ onMounted(load)
 
 <template>
   <section class="board-page">
-    <p v-if="error" class="error" role="alert">{{ error }} <button type="button" class="link" @click="load">重新讀取</button></p>
+    <p v-if="error || loadError" class="error" role="alert">{{ error || loadError }}
+      <button type="button" class="link" @click="error = ''; load()">重新讀取</button></p>
     <template v-if="board">
       <div class="toolbar">
         <button type="button" class="quiet" :aria-pressed="filter.assignee === session.user.id" @click="toggleMine">只看我的</button>
@@ -160,7 +163,7 @@ onMounted(load)
         <p v-if="!lanes.length" class="empty">{{ filtering ? '沒有符合篩選的卡片。' : '還沒有卡片。按「新增需求」開始。' }}</p>
       </div>
     </template>
-    <p v-else-if="!error" role="status">讀取中……</p>
+    <p v-else-if="!loadError" role="status">讀取中……</p>
 
     <MoveDialog v-if="open?.type === 'move'" :item="open.item" :from="stageOf(open.item.stageId).name" :to="open.stage.name"
       :ask="open.ask" :members="board.members" :me="session.user.id" :run="runOf(open.item)" :busy="busy" :error="moveError"

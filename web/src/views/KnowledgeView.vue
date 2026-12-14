@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { buildChains } from '../chains.js'
+import { latestOnly } from '../latestOnly.js'
 import { isOwner, missed, session } from '../session.js'
 import GapList from '../components/GapList.vue'
 import HistoryLine from '../components/HistoryLine.vue'
@@ -11,19 +12,17 @@ const gaps = ref([])
 const error = ref('')
 const chains = computed(() => buildChains(entries.value))
 
-let asked = 0
-let shown = 0
+const take = latestOnly()
 async function load() {
-  const mine = ++asked
+  const accept = take()
   try {
     const [known, missing] = await Promise.all([api.knowledge(session.projectId), api.gaps(session.projectId)])
-    if (mine < shown) return // 比畫面舊的回應晚到，不採用
-    shown = mine
+    if (!accept()) return
     entries.value = known
     gaps.value = missing
     error.value = ''
   } catch (e) {
-    if (mine > shown) error.value = e.title
+    if (accept()) error.value = e.title
   }
 }
 onMounted(load)

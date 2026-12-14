@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -73,8 +74,9 @@ public class StatusContract : IStartupFilter
         {
             await run(context);
             var endpoint = context.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? context.GetEndpoint();
-            var declared = endpoint?.Metadata.GetOrderedMetadata<ProducesResponseTypeAttribute>().Select(type => type.StatusCode).ToArray();
-            if (declared is { Length: > 0 } && !declared.Contains(context.Response.StatusCode))
+            if (endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>() is null) return;
+            var declared = endpoint.Metadata.GetOrderedMetadata<ProducesResponseTypeAttribute>().Select(type => type.StatusCode);
+            if (!declared.Contains(context.Response.StatusCode))
                 Undeclared.Add($"{context.Request.Method} {context.Request.Path} {context.Response.StatusCode}");
         });
         next(app);

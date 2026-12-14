@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
+import { latestOnly } from '../latestOnly.js'
 import { canEdit, isOwner } from '../session.js'
 import { isWorking } from '../texts.js'
 import { usePolling } from '../usePolling.js'
@@ -41,21 +42,19 @@ const poller = usePolling(async () => {
   return !current.value || !isWorking(current.value.status)
 })
 
-let asked = 0
-let shown = 0
+const take = latestOnly()
 async function load() {
-  const mine = ++asked
+  const accept = take()
   try {
     const detail = await api.item(props.projectId, props.itemId)
-    if (mine < shown) return // 比畫面舊的回應晚到，不採用
-    shown = mine
+    if (!accept()) return
     runs.value = [...detail.runs].sort((a, b) => b.id - a.id)
     item.value = detail
     error.value = null
     slow.value = false
     if (current.value && isWorking(current.value.status)) poller.start(() => { slow.value = true })
   } catch (e) {
-    if (mine > shown) error.value = e
+    if (accept()) error.value = e
   }
 }
 async function act(call) {

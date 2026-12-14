@@ -4,9 +4,10 @@ import CardPanel from './components/CardPanel.vue'
 import CreateCard from './components/CreateCard.vue'
 import GapList from './components/GapList.vue'
 import { fail, fakeServer } from './fakeServer.js'
-import { clearSession, session } from './session.js'
+import { clearSession, missed, session } from './session.js'
 import AskWidget from './components/AskWidget.vue'
 import BoardView from './views/BoardView.vue'
+import KnowledgeView from './views/KnowledgeView.vue'
 import { board, detail, entry, item, latest, run, stages } from './testData.js'
 import { dateText } from './texts.js'
 import { click, drag, find, mount, settle, type } from './testkit.js'
@@ -153,6 +154,79 @@ describe('晚到的回應不會動到後來開的視窗', () => {
     expect(boards(calls) - before).toBe(2)
     expect(view.root.textContent).toContain('建立了 2 張 task')
   })
+})
+
+describe('較新的讀取失敗後，晚到的舊資料', () => {
+  it('不會把看板換回移動前的樣子，也不會清掉錯誤', async () => {
+    signIn()
+    const slow = hold()
+    let reads = 0
+    fakeServer({
+      ...knowledge,
+      'GET /projects/1/work-items/7': () => detail([], { stageId: 1 }),
+      'GET /projects/1/board': async () => {
+        const nth = ++reads
+        if (nth === 2) await slow.wait
+        if (nth === 3) return fail(500, { code: 'internal_error', title: '暫時讀不到' })
+        return board({ workItems: [item({ stageId: nth === 4 ? 2 : 1, title: `第 ${nth} 次` })] })
+      },
+      'POST /projects/1/work-items/7/move': () => item({ stageId: 2 })
+    })
+    view = mount(BoardView)
+    await settle()
+    await click(view.root, '.card-face')
+    await click(view.root, 'dialog button[aria-label="關閉"]')
+    await drag(view.root, 2, 'Doing')
+    await click(view.root, 'dialog button[type="submit"]')
+    expect(view.root.textContent).toContain('暫時讀不到')
+    slow.release()
+    await settle()
+    expect(view.root.textContent).toContain('暫時讀不到')
+    expect(find(view.root, '.card-title').textContent).toContain('第 1 次')
+    await click(view.root, '.error button', '重新讀取')
+    expect(view.root.textContent).not.toContain('暫時讀不到')
+    expect(view.root.querySelector('.cell[aria-label="Doing"]').textContent).toContain('第 4 次')
+  })
+  it('待補清單也一樣', async () => {
+    signIn()
+    const slow = hold()
+    let reads = 0
+    fakeServer({
+      'GET /projects/1/knowledge': () => [],
+      'GET /projects/1/knowledge/gaps': async () => {
+        reads += 1
+        if (reads > 1) return fail(500, { code: 'internal_error', title: '暫時讀不到' })
+        await slow.wait
+        return []
+      }
+    })
+    view = mount(KnowledgeView)
+    missed.value += 1
+    await settle()
+    slow.release()
+    await settle()
+    expect(view.root.textContent).toContain('暫時讀不到')
+  })
+})
+
+it('別張卡處理中時操作失敗，原因不會被每秒的更新清掉', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  signIn()
+  fakeServer({
+    ...knowledge,
+    'GET /projects/1/board': () => board({
+      workItems: [item(), item({ id: 9, number: 3 })],
+      latestRuns: [latest({ status: 'Failed', errorCode: 'ai_failed' }), latest({ workItemId: 9, runId: 12, status: 'Running' })]
+    }),
+    'POST /projects/1/work-items/7/runs': () => fail(409, { code: 'run_limit_reached', title: '已經分析三次' })
+  })
+  view = mount(BoardView)
+  await settle()
+  await click(view.root, 'button', '重新產生')
+  expect(view.root.textContent).toContain('已經分析三次')
+  await vi.advanceTimersByTimeAsync(2000)
+  await settle()
+  expect(view.root.textContent).toContain('已經分析三次')
 })
 
 describe('分析中的意外', () => {
