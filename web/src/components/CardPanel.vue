@@ -11,8 +11,10 @@ import ProposalView from './ProposalView.vue'
 import RunHistory from './RunHistory.vue'
 import StaleNotice from './StaleNotice.vue'
 
-const props = defineProps({ projectId: Number, itemId: Number, board: Object })
-const emit = defineEmits(['close', 'changed'])
+// onChanged 用屬性接收而不用 emit：面板關掉後才完成的操作，也要能通知看板更新。
+const props = defineProps({ projectId: Number, itemId: Number, board: Object, onChanged: Function })
+const emit = defineEmits(['close'])
+const changed = () => props.onChanged?.()
 const item = ref(null)
 const runs = ref([])
 const knowledge = ref([])
@@ -27,15 +29,21 @@ const poller = usePolling(async () => {
   const run = await api.run(props.projectId, current.value.id)
   if (isWorking(run.status)) return false
   await load()
-  emit('changed')
+  changed()
   return true
 })
 
+let asked = 0
+let shown = 0
 async function load() {
+  const mine = ++asked
   try {
     const detail = await api.item(props.projectId, props.itemId)
+    const entries = await api.knowledge(props.projectId)
+    if (mine < shown) return // 比畫面舊的回應晚到，不採用
+    shown = mine
     runs.value = [...detail.runs].sort((a, b) => b.id - a.id)
-    knowledge.value = await api.knowledge(props.projectId)
+    knowledge.value = entries
     item.value = detail
     error.value = null
     slow.value = false
@@ -49,8 +57,8 @@ async function act(call) {
   busy.value = true
   try {
     await call()
+    changed()
     await load()
-    emit('changed')
   } catch (e) {
     error.value = e
   } finally {
@@ -61,20 +69,23 @@ const save = (title, description) => act(() =>
   api.editItem(props.projectId, item.value.id, { version: item.value.version, title, description }))
 const move = (stageId) => act(() => api.moveItem(props.projectId, item.value.id, stageId, item.value.version))
 const retry = () => act(() => api.retryRun(props.projectId, item.value.id))
-const decided = async () => { await load(); emit('changed') }
+const reload = async () => { changed(); await load() }
+// 拖曳選字時可能在背景放開滑鼠，只有「按下」也在背景才算要關閉。
+let pressedBack = false
 // 原生對話框：Esc、焦點鎖定、關閉後焦點還原都由瀏覽器負責。
 onMounted(() => { box.value.showModal(); load() })
 </script>
 
 <template>
-  <dialog ref="box" class="panel" aria-label="卡片內容" @close="emit('close')" @click.self="box.close()">
+  <dialog ref="box" class="panel" aria-label="卡片內容" @close="emit('close')" 
+    @mousedown="pressedBack = $event.target === box" @click.self="pressedBack && box.close()">
     <div class="panel-body stack">
       <div class="row">
         <h2 v-if="item" class="mono">#{{ item.number }}</h2>
         <span class="spacer"></span>
         <button type="button" class="quiet" @click="box.close()">關閉</button>
       </div>
-      <StaleNotice v-if="error" :error="error" @reload="load" />
+      <StaleNotice v-if="error" :error="error" @reload="reload" />
       <template v-if="item">
         <p class="muted">目前階段：{{ stage?.name }}</p>
         <CardContent :item="item" :editable="canEdit()" :busy="busy" @save="save" />
@@ -87,8 +98,8 @@ onMounted(() => { box.value.showModal(); load() })
           <p v-if="current.status === 'Stale'" class="notice">這份建議已過期，請重新分析。</p>
           <p v-if="current.status === 'Approved'" class="muted">這份建議已同意，決定已記下。</p>
           <p v-if="current.status === 'Rejected'" class="muted">這份建議已退回。</p>
-          <ProposalView v-if="current.status === 'AwaitingApproval'" :project-id="projectId" :run="current"
-            :item="item" :knowledge="knowledge" :can-approve="isOwner()" @done="decided" @fail="(e) => (error = e)" />
+          <ProposalView v-if="current.status === 'AwaitingApproval'" :key="current.id" :project-id="projectId" :run="current"
+            :item="item" :knowledge="knowledge" :can-approve="isOwner()" @done="reload" @fail="(e) => (error = e)" />
           <button v-if="canEdit() && ['Failed', 'Stale', 'Rejected'].includes(current.status)" type="button" :disabled="busy"
             @click="retry">重新分析</button>
         </section>

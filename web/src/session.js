@@ -9,9 +9,10 @@ export const isOwner = () => currentProject()?.role === 'Owner'
 export const canEdit = () => ['Owner', 'Member'].includes(currentProject()?.role)
 
 export async function startSession(user) {
-  session.user = user
+  // 專案清單到了才算登入完成，畫面不會先閃過「沒有加入任何專案」。
   session.projects = await api.projects()
   session.projectId = session.projects[0]?.id ?? null
+  session.user = user
 }
 
 export function clearSession() {

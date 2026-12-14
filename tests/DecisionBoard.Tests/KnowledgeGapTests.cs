@@ -35,6 +35,22 @@ public class KnowledgeGapTests
     }
 
     [Fact]
+    public async Task Gap_LongDecisionCanStillBeAnswered()
+    {
+        using var app = new TestApp();
+        using var client = await app.Login();
+        const string question = "客服電話是多少";
+        await Json(await client.PostAsJsonAsync(Root + "ask", new { question }));
+        var gap = (await Json(await client.GetAsync(Root + "knowledge/gaps")))[0]!;
+        var body = "客服電話是 02-0000-0000。" + new string('註', 3900);
+        await Json(await client.PostAsJsonAsync(Root + "knowledge",
+            new { title = "客服電話", body, resolvesQuestionId = Id(gap) }));
+        var answer = await Json(await client.PostAsJsonAsync(Root + "ask", new { question }));
+        Assert.True(answer["answered"]!.GetValue<bool>());
+        Assert.Contains("02-0000-0000", answer["answer"]!.ToString());
+    }
+
+    [Fact]
     public async Task Gap_AskGroupResolveAndAskAgain()
     {
         using var app = new TestApp();

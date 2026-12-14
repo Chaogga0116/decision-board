@@ -185,4 +185,15 @@ public class AiOutputValidationTests
         Assert.True(AnswerValidator.Validate(new(true, "答案", [new(1, "銀行轉帳")]), entries).Answered);
         Assert.Equal("ai_invalid_output", Assert.Throws<DomainException>(() => AnswerValidator.Validate(new(true, "答案", Enumerable.Repeat(new Citation(1, "標題"), 21).ToList()), entries)).Code);
     }
+
+    [Fact]
+    public async Task DemoProposal_LargestAllowedCardFitsLimits()
+    {
+        var lines = Enumerable.Range(1, 40).Select(number => $"- 項目 {number} " + new string('字', 240));
+        var item = new WorkItem { Title = new string('題', 200), Description = string.Join('\n', lines)[..8000] };
+        var proposal = await new DemoAiProvider().ProposeAsync(new(item, new Agent(), []), CancellationToken.None);
+        var valid = ProposalValidator.Validate(proposal, [], true);
+        Assert.Equal(10, valid.Tasks.Count);
+        Assert.Contains("示範模式", valid.Decision.Body);
+    }
 }

@@ -1,9 +1,9 @@
 <script setup>
 import { ref } from 'vue'
 import { api } from '../api.js'
+import { startSession } from '../session.js'
 import { roleText } from '../texts.js'
 
-const emit = defineEmits(['done'])
 const accounts = [
   { name: 'an', label: '小安', note: '農場直送訂單系統的' + roleText.Owner },
   { name: 'zhe', label: '阿哲', note: '同專案的' + roleText.Member },
@@ -19,7 +19,7 @@ async function submit() {
   error.value = ''
   busy.value = true
   try {
-    emit('done', await api.login(userName.value.trim(), password.value))
+    await startSession(await api.login(userName.value.trim(), password.value))
   } catch (e) {
     error.value = e.title
   } finally {

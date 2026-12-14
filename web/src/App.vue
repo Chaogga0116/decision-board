@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { api, setUnauthorizedHandler } from './api.js'
 import { clearSession, currentProject, isOwner, session, startSession } from './session.js'
 import { roleText } from './texts.js'
@@ -13,18 +13,20 @@ const views = { board: BoardView, ask: AskView, knowledge: KnowledgeView, admin:
 const tabs = [['board', '看板'], ['ask', '問專案'], ['knowledge', '決定與待補']]
 const view = ref('board')
 const ready = ref(false)
+const logoutFailed = ref(false)
 
-async function enter(user) {
-  view.value = 'board'
-  await startSession(user)
-}
+watch(() => session.user, () => { view.value = 'board'; logoutFailed.value = false })
 async function logout() {
-  await api.logout().catch(() => {})
-  clearSession()
+  try {
+    await api.logout()
+    clearSession()
+  } catch {
+    logoutFailed.value = true
+  }
 }
 setUnauthorizedHandler(clearSession)
 onMounted(async () => {
-  try { await enter(await api.me()) } catch { clearSession() }
+  try { await startSession(await api.me()) } catch { clearSession() }
   ready.value = true
 })
 </script>
@@ -41,10 +43,11 @@ onMounted(async () => {
       <span>{{ session.user.displayName }}（{{ roleText[currentProject()?.role] }}）</span>
       <button type="button" class="quiet" @click="logout">登出</button>
     </nav>
+    <p v-if="logoutFailed" class="error" role="alert">登出失敗，你仍在登入狀態。請再試一次。</p>
   </header>
   <main>
     <p v-if="!ready" role="status">讀取中……</p>
-    <LoginView v-else-if="!session.user" @done="enter" />
+    <LoginView v-else-if="!session.user" />
     <p v-else-if="!session.projectId" class="empty">你還沒有加入任何專案，請聯絡管理者。</p>
     <component :is="views[view]" v-else :key="session.projectId + view" />
   </main>

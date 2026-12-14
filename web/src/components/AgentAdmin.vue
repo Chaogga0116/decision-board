@@ -8,6 +8,7 @@ const agents = ref([])
 const skills = ref([])
 const form = ref(null)
 const error = ref('')
+const busy = ref(false)
 const blank = () => ({ id: null, name: '', instructions: '', allowCreateTasks: false, skillIds: [] })
 
 async function load() {
@@ -15,6 +16,8 @@ async function load() {
   skills.value = await api.skills(session.projectId)
 }
 async function run(call) {
+  if (busy.value) return
+  busy.value = true
   error.value = ''
   try {
     await call()
@@ -22,6 +25,8 @@ async function run(call) {
     await load()
   } catch (e) {
     error.value = e.title
+  } finally {
+    busy.value = false
   }
 }
 const save = () => run(() => {
@@ -54,7 +59,7 @@ onMounted(() => run(load))
           <input v-model="form.skillIds" type="checkbox" :value="s.id" />{{ s.name }}
         </label>
       </fieldset>
-      <div class="row"><button type="submit">儲存 Agent</button>
+      <div class="row"><button type="submit" :disabled="busy">儲存 Agent</button>
         <button type="button" class="quiet" @click="form = null">取消</button></div>
     </form>
     <div v-else><button type="button" class="quiet" @click="form = blank()">新增 Agent</button></div>

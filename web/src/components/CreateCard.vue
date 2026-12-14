@@ -9,8 +9,11 @@ const open = ref(false)
 const title = ref('')
 const description = ref('')
 const error = ref('')
+const busy = ref(false)
 
 async function submit() {
+  if (busy.value) return
+  busy.value = true
   error.value = ''
   try {
     const body = { kind: props.kind, title: title.value.trim(), description: description.value }
@@ -21,6 +24,8 @@ async function submit() {
     emit('created')
   } catch (e) {
     error.value = e.title
+  } finally {
+    busy.value = false
   }
 }
 </script>
@@ -33,7 +38,7 @@ async function submit() {
       <label>描述<textarea v-model="description" maxlength="8000"></textarea></label>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="row">
-        <button type="submit">新增到起點階段</button>
+        <button type="submit" :disabled="busy">新增到起點階段</button>
         <button type="button" class="quiet" @click="open = false">取消</button>
       </div>
     </form>

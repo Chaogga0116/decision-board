@@ -30,6 +30,13 @@ public class ApprovalService(
         if (item.StageId != run.StageId || item.ContentVersion != run.ContentVersion)
             throw WorkflowRules.WorkflowError(ErrorCodes.StaleProposal);
         WorkflowRules.CheckVersion(item, version);
+        if (approve && await HasOutdatedConflictAsync(run))
+        {
+            // BR-05：標成過期並保存，使用者才能重新分析；只回復交易會永遠停在同一份不能同意的建議。
+            await runs.ReleaseAsStaleAsync(run.Id);
+            await transaction.CommitAsync();
+            throw WorkflowRules.WorkflowError(ErrorCodes.StaleProposal);
+        }
         var (queued, supersededIds) = approve
             ? await ApplyApprovalAsync(projectId, userId, item, run, resolutions)
             : (new List<AiRun>(), new List<int>());
@@ -59,6 +66,15 @@ public class ApprovalService(
             throw WorkflowRules.WorkflowError(
                 run.Status == RunStatus.Stale ? ErrorCodes.StaleProposal : ErrorCodes.AlreadyDecided);
         return run;
+    }
+
+    // AI 指出的舊決定已先被別張卡取代時，這份建議沒有看過現在有效的決定。
+    private Task<bool> HasOutdatedConflictAsync(AiRun run)
+    {
+        var proposal = JsonSerializer.Deserialize<Proposal>(run.ProposalJson!, ApiJson.Json)!;
+        var conflictIds = proposal.Conflicts.Select(conflict => conflict.KnowledgeId).ToArray();
+        return db.KnowledgeEntries.AnyAsync(entry => entry.ProjectId == run.ProjectId &&
+            conflictIds.Contains(entry.Id) && entry.SupersededById != null);
     }
 
     private async Task<(List<AiRun> Queued, List<int> Superseded)> ApplyApprovalAsync(

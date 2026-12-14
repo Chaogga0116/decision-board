@@ -11,17 +11,26 @@ public class DemoAiProvider : IAiProvider
     private static string FirstSentence(string text) => Regex.Split(text, @"[。！？\r\n]")
         .FirstOrDefault(sentence => !string.IsNullOrWhiteSpace(sentence)) ?? text;
 
+    // 真的 AI 會依字數上限改寫；示範模式只能截短，並明講內容不完整。
+    private static string Clip(string text, int limit)
+    {
+        const string note = "……（示範模式只取前段）";
+        return text.Length <= limit ? text : text[..(limit - note.Length)] + note;
+    }
+
     public Task<Proposal> ProposeAsync(ProposalInput input, CancellationToken cancellationToken)
     {
         var item = input.Item;
         var tasks = item.Description.Split('\n')
             .Where(line => line.StartsWith("- ", StringComparison.Ordinal))
-            .Select(line => new TaskDraft(line[2..].Trim(), ""))
+            .Select(line => new TaskDraft(Clip(line[2..].Trim(), 200), ""))
+            .Where(task => task.Title.Length > 0)
+            .Take(10)
             .ToList();
         if (tasks.Count == 0) tasks.Add(new(item.Title, ""));
         var conflicts = FindConflicts(input);
-        var summary = item.Title + "：" + item.Description.Split('\n')[0];
-        var body = string.IsNullOrWhiteSpace(item.Description) ? item.Title : item.Description;
+        var summary = Clip(item.Title + "：" + item.Description.Split('\n')[0], 1000);
+        var body = string.IsNullOrWhiteSpace(item.Description) ? item.Title : Clip(item.Description, 4000);
         return Task.FromResult(new Proposal(summary, new(item.Title, body), tasks, conflicts, []));
     }
 

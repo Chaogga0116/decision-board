@@ -61,7 +61,7 @@
 | BR-02 | 更新、移動、同意、退回都要帶目前的 `version`，不符就拒絕 | 409 `version_conflict` |
 | BR-03 | 進入綁有 Agent 的階段就自動建立一次 AI 工作；同一張卡同時只能有一個未結束的工作（資料庫部分唯一索引保證）。同階段、同內容版本已經同意過的，再次進入不重新分析 | 不重複建立 |
 | BR-04 | 階段設為「需要同意」時，往後移動必須有「同階段、同內容版本」的已同意工作；往回退不需要 | 409 `approval_required` |
-| BR-05 | 標題或描述改過，未決定的建議立即變成 `Stale`，不能再被同意 | 409 `stale_proposal` |
+| BR-05 | 標題或描述改過，未決定的建議立即變成 `Stale`，不能再被同意。同意時若 AI 指出的舊決定已先被別張卡取代，這份建議也變成 `Stale`，要重新分析 | 409 `stale_proposal` |
 | BR-06 | AI 指出的每一個衝突都要由人選擇 `supersede`（取代舊決定）或 `keep`（兩者並存），少一個都不能同意；也不接受不在清單內的編號 | 422 `conflict_unresolved` |
 | BR-07 | 同一個工作只能決定一次；重複按同意不會重複建立 task 或決定 | 409 `already_decided` |
 | BR-08 | 同意時，建立 task、寫入決定、標記舊決定被取代，必須在同一個交易內全部成功或全部不做 | — |
@@ -102,7 +102,7 @@
 - `DemoAiProvider`：不需要金鑰的示範模式，用固定規則模擬，**不是真的 AI**，畫面與 API 都要標示 `provider: "demo"`。
 - `AnthropicAiProvider`：使用客戶自己的金鑰，以官方 C# SDK 呼叫，並用結構化輸出限制格式。連線位址固定為官方網址，不開放客戶填網址，避免伺服器被拿去連內部網路。
 
-真 AI 的失敗代碼：`ai_credential_invalid`（金鑰無效或無法解密）、`ai_rate_limited`（額度或頻率限制）、`ai_refused`（模型拒答）、`ai_truncated`（輸出被截斷）、`ai_timeout`、`ai_unavailable`（服務暫時無法使用）、`ai_invalid_output`。拒答與截斷的內容一律不採用。
+真 AI 的失敗代碼：`ai_credential_invalid`（金鑰無效或無法解密）、`ai_rate_limited`（額度或頻率限制）、`ai_refused`（模型拒答）、`ai_truncated`（輸出被截斷）、`ai_timeout`、`ai_unavailable`（服務暫時無法使用）、`ai_invalid_output`（格式或長度不符）、`ai_failed`（其他失敗）。拒答與截斷的內容一律不採用。
 
 所有 Agent 共用同一種輸出，所以客戶新增 Agent 不需要改程式：
 
@@ -196,7 +196,7 @@
 | 有衝突沒選，或編號不在清單內 | 422 `{ "code": "conflict_unresolved", "title": "請逐項處理衝突", "missing": [4] }` |
 | 已經有人決定過 | 409 `{ "code": "already_decided", "title": "這項建議已經決定" }` |
 | 卡片被別人改過 | 409 `version_conflict` |
-| 內容改過，建議已過期 | 409 `stale_proposal` |
+| 內容改過，或提到的舊決定已被別張卡取代 | 409 `stale_proposal`，重新分析即可 |
 | 不是管理者／不是成員 | 403 `forbidden`／404 `not_found` |
 
 ### 提問
@@ -219,7 +219,7 @@
 | 問題空白或太長 | 400 `validation_failed` |
 | 疑似含密碼或金鑰 | 422 `secret_detected`，不保存問題 |
 | 問得太頻繁 | 429 `rate_limited` |
-| AI 服務失敗（有設定金鑰時） | 502，`code` 為第 5 節的失敗代碼 |
+| AI 處理失敗 | 502，`code` 為第 5 節的失敗代碼 |
 
 ## 9. 分包
 

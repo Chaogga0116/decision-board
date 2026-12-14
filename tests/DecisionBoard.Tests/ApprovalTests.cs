@@ -115,7 +115,7 @@ public class ApprovalTests : IClassFixture<TestApp>
     }
 
     [Fact]
-    public async Task ConflictAlreadySuperseded_StaleAndNoWrites()
+    public async Task ConflictAlreadySuperseded_MarkedStaleNoWritesAndCanRetry()
     {
         using var client = await app.Login();
         var (item, run) = await Propose(client, "付款銀行轉帳變更", "付款僅支援銀行轉帳，暫不接信用卡。");
@@ -130,7 +130,12 @@ public class ApprovalTests : IClassFixture<TestApp>
                 resolutions = run["proposal"]!["conflicts"]!.AsArray().Select(c => new { knowledgeId = Id(c!, "knowledgeId"), action = "supersede" })
             }), 409, "stale_proposal");
             Assert.Equal(before, (await Json(await client.GetAsync("/api/projects/1/knowledge"))).ToJsonString());
-            Assert.Equal("AwaitingApproval", (await Wait(client, Id(run)))["status"]!.ToString());
+            var stale = await Json(await client.GetAsync($"/api/projects/1/runs/{Id(run)}"));
+            Assert.Equal("Stale", stale["status"]!.ToString());
+            Assert.Null(stale["decidedById"]);
+            Assert.Null(stale["decidedAt"]);
+            var retried = await Json(await client.PostAsync($"/api/projects/1/work-items/{Id(item)}/runs", null));
+            Assert.NotEqual(Id(run), Id(retried));
         }
         finally { await WithDb(db => db.KnowledgeEntries.Where(k => k.Id == 2).ExecuteUpdateAsync(s => s.SetProperty(k => k.SupersededById, (int?)null))); }
     }

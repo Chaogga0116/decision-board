@@ -35,7 +35,7 @@ dotnet run --project src/DecisionBoard.Api
 
 ## 示範帳號
 
-密碼共用上面那一組。人名與專案全部是虛構的。第一次啟動會自動建立 2 張卡片與 4 筆舊決定。
+密碼共用上面那一組。人名與專案全部是虛構的。第一次啟動會自動建立 2 張卡片與 5 筆舊決定（訂單系統 4 筆、請假系統 1 筆）。
 
 | 帳號 | 名稱 | 專案 | 可以做什麼 |
 | --- | --- | --- | --- |
@@ -72,8 +72,8 @@ dotnet run --project src/DecisionBoard.Api
 
 ## 測試
 
-- `dotnet test tests/DecisionBoard.Tests`：317 個後端測試，含正常流程、失敗情境、權限與同時操作。
-- 畫面測試需要 Node.js（開發時用 24 版）：`cd web`、`npm ci`、`npm test`，33 個。
+- `dotnet test tests/DecisionBoard.Tests`：319 個後端測試，含正常流程、失敗情境、權限與同時操作。
+- 畫面測試需要 Node.js（開發時用 24 版）：`cd web`、`npm ci`、`npm test`，44 個。
 - 所有測試都不連外，也不需要 AI 金鑰。
 
 ## 接上真的 AI（選用）

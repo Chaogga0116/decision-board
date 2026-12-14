@@ -14,27 +14,31 @@ export const runStatusText = {
 export const isWorking = (status) => status === 'Queued' || status === 'Running'
 
 const aiErrors = {
-  secret_detected: '卡片內容疑似含有密碼或金鑰，為了安全沒有送給 AI。請移除後重新分析。',
+  secret_detected: '內容疑似含有密碼或金鑰，為了安全沒有送給 AI。請移除後再試。',
   credential_not_set: '還沒有設定 AI 憑證。',
   ai_credential_invalid: 'AI 憑證無效或無法解密，請管理者到後台重新設定。',
   ai_rate_limited: 'AI 服務的額度或頻率達到上限，請稍後再試。',
-  ai_refused: 'AI 拒絕回答這張卡片，沒有採用任何內容。',
+  ai_refused: 'AI 拒絕回答，沒有採用任何內容。',
   ai_truncated: 'AI 的回答太長被截斷，沒有採用任何內容。',
-  ai_timeout: 'AI 等太久沒有回應，請重新分析。',
-  ai_unavailable: 'AI 服務暫時無法使用，請稍後重新分析。',
-  ai_invalid_output: 'AI 回的格式不對，沒有採用任何內容。請重新分析。',
-  ai_failed: 'AI 分析失敗，請重新分析。'
+  ai_timeout: 'AI 等太久沒有回應，請再試一次。',
+  ai_unavailable: 'AI 服務暫時無法使用，請稍後再試。',
+  ai_invalid_output: 'AI 回的格式不對，沒有採用任何內容。請再試一次。',
+  ai_failed: 'AI 處理失敗，請再試一次。'
 }
 
 export const aiErrorText = (code) => aiErrors[code] || '分析失敗，請重新分析。'
+// AI 相關的錯誤用上面的說明，其餘用伺服器給的中文標題。
+export const errorText = (error) => aiErrors[error.code] || error.title
 
-// 這些錯誤代表畫面上的資料已經過時，需要提供「重新讀取」。
-export const staleCodes = ['version_conflict', 'stale_proposal', 'already_decided']
+// 這些錯誤代表畫面上的內容跟伺服器對不起來，需要提供「重新讀取」。
+export const staleCodes = ['version_conflict', 'stale_proposal', 'already_decided', 'stage_in_use']
 
 export const staleHint = {
   version_conflict: '這份資料剛剛被別人改過，你看到的是舊版本。請重新讀取後再操作。',
-  stale_proposal: '卡片內容或階段已經改變，這份 AI 建議過期了，不能再同意。請重新讀取。',
+  stale_proposal: '這份 AI 建議過期了，不能再同意：卡片內容、階段，或它提到的舊決定已經改變。請重新讀取，再重新分析。',
   already_decided: '這個建議已經有人決定過了。請重新讀取看結果。'
 }
 
-export const dateText = (iso) => (iso ? String(iso).slice(0, 10) : '')
+// 伺服器一律存 UTC，畫面以台灣時間顯示；sv-SE 的格式剛好是 2026-12-14。
+const taiwanDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' })
+export const dateText = (iso) => (iso ? taiwanDate.format(new Date(iso)) : '')

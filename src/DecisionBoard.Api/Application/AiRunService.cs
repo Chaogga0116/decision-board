@@ -23,6 +23,13 @@ public class AiRunService(BoardDb db, RunQueue queue)
              run.Status == RunStatus.AwaitingApproval))
         .ExecuteUpdateAsync(update => update.SetProperty(run => run.Status, RunStatus.Stale));
 
+    public Task ReleaseAsStaleAsync(int runId) => db.AiRuns
+        .Where(run => run.Id == runId)
+        .ExecuteUpdateAsync(update => update
+            .SetProperty(run => run.Status, RunStatus.Stale)
+            .SetProperty(run => run.DecidedById, (int?)null)
+            .SetProperty(run => run.DecidedAt, (DateTime?)null));
+
     public async Task<AiRun> EnqueueAsync(WorkItem item, Stage stage)
     {
         // BR-11：沒有同意過的同版分析最多三次，避免無限重跑。

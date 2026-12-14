@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { api } from '../api.js'
 import { session } from '../session.js'
+import { errorText } from '../texts.js'
 import CitationCard from '../components/CitationCard.vue'
 
 const examples = ['新增訂單有草稿嗎', '付款可以用信用卡嗎', '客服電話是多少']
@@ -22,7 +23,7 @@ async function ask(text) {
     asked.value = q
   } catch (e) {
     result.value = null
-    error.value = e.title
+    error.value = errorText(e)
   } finally {
     busy.value = false
   }

@@ -19,11 +19,17 @@ const waiting = computed(() => board.value?.latestRuns.filter((r) => r.status ==
 const poller = usePolling(async () => {
   await load()
   return !board.value.latestRuns.some((r) => isWorking(r.status))
-}, { intervalMs: 1000, maxTicks: 120 })
+}, { maxTicks: Infinity }) // AI 工作逾時就會變成失敗，所以一定會停
 
+let asked = 0
+let shown = 0
 async function load() {
+  const mine = ++asked
   try {
-    board.value = await api.board(session.projectId)
+    const latest = await api.board(session.projectId)
+    if (mine < shown) return // 比畫面舊的回應晚到，不採用
+    shown = mine
+    board.value = latest
     error.value = ''
     if (board.value.latestRuns.some((r) => isWorking(r.status))) poller.start()
   } catch (e) {
@@ -66,6 +72,6 @@ onMounted(load)
       <p v-if="!stages.length" class="empty">這個專案還沒有{{ kind }}的流程，請管理者到後台設定。</p>
     </div>
     <CardPanel v-if="openId" :key="openId" :project-id="session.projectId" :item-id="openId" :board="board"
-      @close="openId = null" @changed="load" />
+      @close="openId = null; load()" @changed="load" />
   </section>
 </template>

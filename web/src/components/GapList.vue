@@ -9,9 +9,12 @@ const editing = ref(null)
 const title = ref('')
 const body = ref('')
 const error = ref('')
+const busy = ref(false)
 
 function begin(gap) { editing.value = gap.id; title.value = ''; body.value = ''; error.value = '' }
 async function save(gap) {
+  if (busy.value) return
+  busy.value = true
   try {
     await api.addKnowledge(props.projectId,
       { title: title.value.trim(), body: body.value.trim(), resolvesQuestionId: gap.id })
@@ -19,6 +22,8 @@ async function save(gap) {
     emit('saved')
   } catch (e) {
     error.value = e.title
+  } finally {
+    busy.value = false
   }
 }
 </script>
@@ -40,7 +45,7 @@ async function save(gap) {
           <label>決定的內容<textarea v-model="body" maxlength="4000" required></textarea></label>
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <div class="row">
-            <button type="submit">存成決定</button>
+            <button type="submit" :disabled="busy">存成決定</button>
             <button type="button" class="quiet" @click="editing = null">取消</button>
           </div>
         </form>
