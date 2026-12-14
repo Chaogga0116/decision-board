@@ -4,8 +4,9 @@ import { api } from '../api.js'
 import { missed, session } from '../session.js'
 import { errorText } from '../texts.js'
 import CitationCard from './CitationCard.vue'
+import RobotIcon from './RobotIcon.vue'
 
-// 浮在右下角的問專案：點圖示打開小窗，換頁不會關，換專案會重新開始。不鎖住後面的看板。
+// 浮在右下角的問 AI：點機器人打開小窗，換頁不會關，換專案會重新開始。不鎖住後面的看板。
 const examples = ['新增訂單有草稿嗎', '付款可以用信用卡嗎', '客服電話是多少']
 const open = ref(false)
 const question = ref('')
@@ -55,15 +56,12 @@ async function ask(text) {
 </script>
 
 <template>
-  <button v-if="!open" ref="launcher" type="button" class="ask-open" aria-label="問專案" title="問專案"
-    aria-expanded="false" @click="show">
-    <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
-      <path d="M4 5.5h16v11H11l-4.5 3.5v-3.5H4z" /><path d="M8 9.5h8M8 12.8h5" />
-    </svg>
+  <button v-if="!open" ref="launcher" type="button" class="ask-open" title="問這個專案的決定" aria-expanded="false" @click="show">
+    <RobotIcon />問 AI
   </button>
-  <section v-else class="ask-box" role="dialog" aria-label="問專案" @keydown.esc="hide">
+  <section v-else class="ask-box" role="dialog" aria-label="問 AI" @keydown.esc="hide">
     <header class="ask-head">
-      <h2>問專案</h2>
+      <h2><RobotIcon />問 AI</h2>
       <button type="button" class="close" aria-label="關閉" @click="hide">×</button>
     </header>
     <div ref="log" class="ask-log" role="log" tabindex="0" aria-label="問答紀錄">

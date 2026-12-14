@@ -21,7 +21,14 @@ const citation = (id, title, isCurrent) => ({
   sourceWorkItemNumber: id === 6 ? 2 : null, isCurrent
 })
 
-describe('問專案', () => {
+describe('問 AI', () => {
+  it('入口看得出是 AI：機器人圖示加上文字', () => {
+    session.projectId = 1
+    fakeServer({})
+    view = mount(AskWidget)
+    expect(view.root.querySelector('.ask-open').textContent.trim()).toBe('問 AI')
+    expect(view.root.querySelector('.ask-open .robot')).toBeTruthy()
+  })
   it('查不到時明確說目前沒有這項決定，已列入待補的知識', async () => {
     await open(() => ({ answered: false, answer: '查不到', citations: [], provider: 'demo' }))
     await click(view.root, 'button', '客服電話是多少')

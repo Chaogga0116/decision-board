@@ -1,9 +1,12 @@
-/* 右下角的問專案：關著是圓形圖示，打開是聊天小窗。 */
+/* 右下角的問 AI：關著是機器人圖示，打開是聊天小窗。 */
 .ask-open {
-  position: fixed; right: 22px; bottom: 22px; z-index: 30; width: 56px; height: 56px; padding: 0; border-radius: 50%;
-  display: grid; place-items: center; box-shadow: var(--shadow-up);
+  position: fixed; right: 22px; bottom: 22px; z-index: 30; height: 54px; padding: 0 20px 0 14px; border-radius: 27px;
+  display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; box-shadow: var(--shadow-up);
 }
-.ask-open path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.robot path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.robot circle { fill: currentColor; }
+.ask-head h2 { display: flex; align-items: center; gap: 8px; }
+.ask-head .robot { width: 24px; height: 24px; color: var(--primary); }
 .ask-box {
   position: fixed; right: 22px; bottom: 22px; z-index: 30; width: 390px; height: min(700px, calc(100vh - 92px));
   display: grid; grid-template-rows: auto 1fr auto; background: var(--panel); border: 1px solid var(--line2);

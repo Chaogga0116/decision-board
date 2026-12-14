@@ -13,6 +13,8 @@ public class StaticFilesTests
         var response = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType!.MediaType);
+        // 更新後重新打開就要看到新版，不能停在瀏覽器存的舊首頁。
+        Assert.True(response.Headers.CacheControl?.NoCache);
         Assert.Contains("<div id=\"app\">", await response.Content.ReadAsStringAsync());
     }
 

@@ -115,7 +115,14 @@ app.UseSwagger();
 app.UseSwaggerUI();
 // 畫面建置在 wwwroot：只提供靜態檔與首頁，不做萬用回退，所以找不到的 /api 路徑仍照原樣回 404。
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // 首頁每次都先問有沒有新版；其他檔案檔名帶雜湊，換版就換名。
+    OnPrepareResponse = context =>
+    {
+        if (context.File.Name == "index.html") context.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (context, next) =>
