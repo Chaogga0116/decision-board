@@ -37,7 +37,7 @@ onMounted(async () => {
 
 <template>
   <header v-if="session.user" class="app-header">
-    <span class="brand"><svg viewBox="0 0 12 26" width="12" height="26" aria-hidden="true"><path d="M6 6v14" /><circle class="now" cx="6" cy="6" r="5" /><circle class="was" cx="6" cy="20" r="4" /></svg>來龍去脈</span>
+    <span class="brand"><svg viewBox="0 0 12 26" width="12" height="26" aria-hidden="true"><path d="M6 6v14" /><circle class="now" cx="6" cy="6" r="5" /><circle class="was" cx="6" cy="20" r="4" /></svg>DecisionBoard</span>
     <select v-model.number="session.projectId" class="project-pick" aria-label="專案">
       <option v-for="p in session.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
     </select>

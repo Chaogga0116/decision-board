@@ -36,7 +36,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options => options.InvalidModelSt
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options => options.SwaggerDoc("v1", new()
 {
-    Title = "來龍去脈決定看板",
+    Title = "DecisionBoard 專案看板",
     Version = "v1",
     Description = "登入、專案看板、AI 憑證設定、需求建議同意及附出處的問答。"
 }));

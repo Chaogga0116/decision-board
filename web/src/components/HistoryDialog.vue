@@ -8,5 +8,5 @@ defineEmits(['close'])
 </script>
 
 <template>
-  <ModalBox drawer title="這個決定的來龍去脈" @close="$emit('close')"><HistoryLine :chain="chain" /></ModalBox>
+  <ModalBox drawer title="這個決定改過的經過" @close="$emit('close')"><HistoryLine :chain="chain" /></ModalBox>
 </template>

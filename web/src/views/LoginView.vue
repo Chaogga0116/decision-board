@@ -31,7 +31,7 @@ async function submit() {
 
 <template>
   <section class="login stack surface">
-    <h1>登入來龍去脈</h1>
+    <h1>登入 DecisionBoard</h1>
     <p class="muted">會記得每個決定的專案看板。先選一個示範帳號：</p>
     <ul class="plain">
       <li v-for="a in accounts" :key="a.name">

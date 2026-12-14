@@ -81,7 +81,7 @@ public class ApiContractTests : IClassFixture<TestApp>
     {
         using var client = app.CreateClient();
         var document = await Json(await client.GetAsync("/swagger/v1/swagger.json"));
-        Assert.Contains("來龍去脈", document["info"]!["title"]!.ToString());
+        Assert.Contains("DecisionBoard", document["info"]!["title"]!.ToString());
         foreach (var path in document["paths"]!.AsObject()) foreach (var operation in path.Value!.AsObject())
             Assert.Matches("[\u4e00-\u9fff]", operation.Value!["summary"]!.ToString());
     }
