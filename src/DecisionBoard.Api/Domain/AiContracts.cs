@@ -13,7 +13,7 @@ public record Citation(int KnowledgeId, string Quote);
 public record Proposal(string Summary, DecisionDraft Decision, List<TaskDraft> Tasks, List<Conflict> Conflicts,
     List<string> Questions);
 
-// AI 回的檢查結果；不通過時每一項都要附決定的原文。
+// AI 回的核對結果；不通過時每一項都要附決定的原文。
 public record Review(bool Passed, string Summary, List<Conflict> Findings);
 
 // 保存的檢查報告，CheckedIds 由伺服器填入這次實際核對的決定。

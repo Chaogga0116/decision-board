@@ -79,6 +79,6 @@
 .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--s); border-right-color: transparent; animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .toast {
-  position: fixed; right: 24px; bottom: 24px; z-index: 40; padding: 12px 18px; border-radius: 9px; background: var(--raise);
+  position: fixed; left: 50%; bottom: 24px; translate: -50%; z-index: 40; padding: 12px 18px; border-radius: 9px; background: var(--raise);
   border: 1px solid var(--done); box-shadow: var(--shadow-up);
 }

@@ -9,7 +9,8 @@ public record WorkflowTransition(string FromKey, string ToKey);
 public static class WorkflowValidator
 {
     public static List<string> Validate(IReadOnlyList<WorkflowStage> stages,
-        IReadOnlyList<WorkflowTransition> transitions, IReadOnlyList<Stage> existing, IReadOnlySet<int> agentIds)
+        IReadOnlyList<WorkflowTransition> transitions, IReadOnlyList<Stage> existing, IReadOnlySet<int> agentIds,
+        IReadOnlySet<int>? reviewerIds = null)
     {
         var reasons = new List<string>();
         // BR-13：先排除空白項目，後續檢查才能安全收集其他違規原因。
@@ -23,6 +24,10 @@ public static class WorkflowValidator
         var ids = stages.Where(stage => stage.Id.HasValue).Select(stage => stage.Id!.Value).ToArray();
         if (ids.Distinct().Count() != ids.Length) reasons.Add("同一階段編號不可重複使用");
         foreach (var stage in stages) ValidateStage(stage, existing, agentIds, reasons);
+        // BR-13：剛建立的卡片還沒有做的內容，起點沒有東西可以核對。
+        foreach (var stage in stages.Where(stage => stage.IsInitial && stage.AgentId.HasValue &&
+            reviewerIds?.Contains(stage.AgentId.Value) == true))
+            reasons.Add($"起點「{stage.Name}」不能綁核對決定的 Agent");
         ValidateTransitions(stages, transitions, reasons);
         foreach (var kind in Enum.GetValues<ItemKind>()) ValidateKind(kind, stages, transitions, reasons);
         return reasons;

@@ -6,7 +6,7 @@ using static DecisionBoard.Api.Application.WorkflowRules;
 
 namespace DecisionBoard.Api.Application;
 
-// 移動時一起決定的事：指派給誰、要不要拆 task、送檢查時這次做了什麼。
+// 移動時一起決定的事：指派給誰、要不要拆 task、送核對時這次做了什麼。
 public record MoveOptions(int? AssigneeId = null, bool SplitTasks = true, string? Note = null);
 
 // 負責卡片的建立、內容修改與階段移動；流程變更在同一交易內完成。
@@ -87,12 +87,9 @@ public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
         var item = await GetWorkItemAsync(projectId, workItemId);
         CheckVersion(item, version);
         var target = await ValidateMoveAsync(projectId, item, targetStageId);
-        var review = await runs.IsReviewStageAsync(target);
-        if (review && string.IsNullOrWhiteSpace(options.Note))
-            throw new DomainException(ErrorCodes.ValidationFailed, 400, "送核對前要寫下這次做了什麼");
         await AssignAsync(projectId, item, options.AssigneeId);
         await runs.MarkPendingRunsStaleAsync(workItemId);
-        var run = await EnterStageAsync(item, target, options.SplitTasks, review ? options.Note!.Trim() : null);
+        var run = await EnterStageAsync(item, target, options.SplitTasks, options.Note);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         if (run is not null) queue.Notify(run.Id);
@@ -105,8 +102,12 @@ public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
         item.StageId = target.Id;
         item.Version++;
         item.UpdatedAt = DateTime.UtcNow;
+        // 核對結果只代表它送卡片去的那一次；卡片再移動就清掉，繞一圈回來也不會重新出現。
+        await db.AiRuns
+            .Where(run => run.WorkItemId == item.Id && run.MovedToStageId != null)
+            .ExecuteUpdateAsync(update => update.SetProperty(run => run.MovedToStageId, (int?)null));
         if (!target.AgentId.HasValue) return null;
-        // BR-03：同內容已同意的提案可重用；檢查看的是這次做的內容，每次都要重新檢查。
+        // BR-03：同內容已同意的提案可重用；核對看的是這次做的內容，每次都要重新核對。
         if (!await runs.IsReviewStageAsync(target) && await runs.HasApprovalAsync(item, target.Id)) return null;
         return await runs.EnqueueAsync(item, target, splitTasks, note);
     }

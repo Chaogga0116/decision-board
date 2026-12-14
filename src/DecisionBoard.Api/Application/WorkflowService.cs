@@ -42,10 +42,12 @@ public class WorkflowService(BoardDb db)
         var stages = await db.Stages.Where(stage => stage.ProjectId == projectId).ToListAsync();
         var agents = await db.Agents
             .Where(agent => agent.ProjectId == projectId)
-            .Select(agent => agent.Id)
+            .Select(agent => new { agent.Id, agent.Mode })
             .ToListAsync();
         // BR-13：整份驗證通過後才替換，任何違規都連同版本一起回復。
-        var reasons = WorkflowValidator.Validate(request.Stages, request.Transitions, stages, agents.ToHashSet());
+        var reasons = WorkflowValidator.Validate(request.Stages, request.Transitions, stages,
+            agents.Select(agent => agent.Id).ToHashSet(),
+            agents.Where(agent => agent.Mode == AgentMode.Review).Select(agent => agent.Id).ToHashSet());
         if (reasons.Count > 0)
             throw new DomainException(ErrorCodes.WorkflowInvalid, 422, "流程設定不完整", new { reasons });
         await ReplaceStagesAsync(projectId, stages, request);

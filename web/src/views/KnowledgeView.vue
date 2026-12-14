@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../api.js'
 import { buildChains } from '../chains.js'
-import { isOwner, session } from '../session.js'
+import { isOwner, missed, session } from '../session.js'
 import GapList from '../components/GapList.vue'
 import HistoryLine from '../components/HistoryLine.vue'
 
@@ -20,6 +20,7 @@ async function load() {
   }
 }
 onMounted(load)
+watch(missed, load)
 </script>
 
 <template>

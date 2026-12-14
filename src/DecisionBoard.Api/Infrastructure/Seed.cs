@@ -115,7 +115,7 @@ public static class Seed
             if (!stages[index + 1].IsTerminal)
                 db.StageTransitions.Add(new() { FromStageId = stages[index + 1].Id, ToStageId = stages[index].Id });
         }
-        // 人工驗收沒過，直接退回去做，不必再經過一次檢查階段。
+        // 人工驗收沒過，直接退回去做，不必再經過一次核對階段。
         db.StageTransitions.Add(new() { FromStageId = stages[3].Id, ToStageId = stages[1].Id });
     }
 

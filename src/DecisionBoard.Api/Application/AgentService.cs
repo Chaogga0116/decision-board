@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DecisionBoard.Api.Application;
 
-// 管理專案的 Agent 與使用的 Skill；刪除前保護仍被階段或工作使用的 Agent。
+// 管理專案的 Agent 與使用的 Skill；仍被階段或工作使用的 Agent 不能刪，也不能換用途。
 public class AgentService(BoardDb db)
 {
     public async Task<List<AgentResponse>> ListAsync(int projectId) =>
@@ -33,6 +33,8 @@ public class AgentService(BoardDb db)
             .ToListAsync();
         if (skills.Count != request.SkillIds.Distinct().Count())
             throw new DomainException(ErrorCodes.ValidationFailed, 400, "Skill 必須屬於本專案");
+        // BR-16：用途決定工作怎麼跑、卡片會不會自己移動，使用中不能換。
+        if (id.HasValue && agent.Mode != request.Mode) await EnsureUnusedAsync(projectId, id.Value);
         agent.Name = name;
         agent.Instructions = request.Instructions.Trim();
         agent.Mode = request.Mode;
@@ -48,6 +50,14 @@ public class AgentService(BoardDb db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var agent = await FindAsync(projectId, id);
+        await EnsureUnusedAsync(projectId, id);
+        db.Agents.Remove(agent);
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
+    private async Task EnsureUnusedAsync(int projectId, int id)
+    {
         // BR-16：階段仍綁定的 Agent 不能刪，避免後續進入階段時找不到設定。
         if (await db.Stages.AnyAsync(stage => stage.ProjectId == projectId && stage.AgentId == id))
             throw new DomainException(ErrorCodes.AgentInUse, 409, "仍有階段使用這個 Agent");
@@ -56,9 +66,6 @@ public class AgentService(BoardDb db)
             (run.Status == RunStatus.Queued || run.Status == RunStatus.Running ||
              run.Status == RunStatus.AwaitingApproval)))
             throw new DomainException(ErrorCodes.AgentInUse, 409, "這個 Agent 還有工作還沒結束");
-        db.Agents.Remove(agent);
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
     }
 
     private async Task<Agent> FindAsync(int projectId, int id) =>

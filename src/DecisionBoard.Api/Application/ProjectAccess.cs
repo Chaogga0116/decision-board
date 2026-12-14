@@ -68,7 +68,7 @@ public class ProjectAccess(BoardDb db)
 
     private async Task<List<LatestReviewResponse>> LatestReviewsAsync(int projectId)
     {
-        // 卡片離開檢查結果送它去的階段後，那次結果就不再代表現況。
+        // 卡片離開核對結果送它去的階段後，那次結果就不再代表現況。
         var query =
             from item in db.WorkItems
             from run in db.AiRuns

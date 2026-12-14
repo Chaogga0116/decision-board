@@ -1,8 +1,11 @@
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { api } from './api.js'
 
 // 登入者與目前專案。沒有用狀態管理套件，這份資料只有三個欄位。
 export const session = reactive({ user: null, projects: [], projectId: null })
+
+// 問到查不到的問題就加 1，「待補的知識」開著時才知道要更新。
+export const missed = ref(0)
 
 export const currentProject = () => session.projects.find((p) => p.id === session.projectId)
 export const isOwner = () => currentProject()?.role === 'Owner'

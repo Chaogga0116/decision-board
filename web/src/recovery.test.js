@@ -5,7 +5,7 @@ import CreateCard from './components/CreateCard.vue'
 import GapList from './components/GapList.vue'
 import { fail, fakeServer } from './fakeServer.js'
 import { clearSession, session } from './session.js'
-import AskView from './views/AskView.vue'
+import AskWidget from './components/AskWidget.vue'
 import BoardView from './views/BoardView.vue'
 import { board, detail, entry, item, run } from './testData.js'
 import { dateText } from './texts.js'
@@ -161,7 +161,8 @@ it('連按兩下只會新增一張卡片、補一筆決定', async () => {
 it('問專案時 AI 失敗會說明原因', async () => {
   signIn()
   fakeServer({ 'POST /projects/1/ask': () => fail(502, { code: 'ai_credential_invalid', title: 'AI 無法完成請求，請依錯誤代碼處理' }) })
-  view = mount(AskView)
+  view = mount(AskWidget)
+  await click(view.root, '.ask-open')
   await click(view.root, 'button', '客服電話是多少')
   expect(find(view.root, '[role="alert"]').textContent).toContain('憑證無效')
 })

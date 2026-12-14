@@ -158,7 +158,7 @@ public record MessageResponse(string Message);
 public record LatestRunResponse(int WorkItemId, RunStatus Status, int RunId, AgentMode Mode,
     DateTime CreatedAt, string? ErrorCode, string Provider, int Tasks, int Conflicts);
 
-// 卡片因檢查結果移到目前階段時，附上那次的結果。
+// 卡片因核對結果移到目前階段時，附上那次的結果。
 public record LatestReviewResponse(int WorkItemId, int RunId, bool Passed, int Findings);
 
 public record BoardMemberResponse(int Id, string DisplayName, Role Role);

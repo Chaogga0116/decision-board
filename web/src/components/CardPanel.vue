@@ -38,7 +38,8 @@ const poller = usePolling(async () => {
   if (isWorking(run.status)) return false
   await load()
   changed()
-  return true
+  // 明細沒讀到時畫面還是舊的「處理中」，下一秒要再試；讀到了而且沒有新的工作才停。
+  return !current.value || !isWorking(current.value.status)
 })
 
 let asked = 0

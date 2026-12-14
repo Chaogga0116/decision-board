@@ -13,7 +13,7 @@ public class AiRunService(BoardDb db, RunQueue queue)
         run.ProjectId == item.ProjectId && run.WorkItemId == item.Id && run.StageId == stageId &&
         run.ContentVersion == item.ContentVersion && run.Status == RunStatus.Approved);
 
-    // BR-22：檢查看的是「這次做的」，所以只認最近一次的結果；提案只要內容沒變就沿用。
+    // BR-22：核對看的是「這次做的」，所以只認最近一次的結果；提案只要內容沒變就沿用。
     public async Task<bool> IsClearedAsync(WorkItem item, Stage stage)
     {
         if (!await IsReviewStageAsync(stage)) return await HasApprovalAsync(item, stage.Id);
@@ -48,7 +48,10 @@ public class AiRunService(BoardDb db, RunQueue queue)
 
     public async Task<AiRun> EnqueueAsync(WorkItem item, Stage stage, bool splitTasks = true, string? note = null)
     {
-        // BR-11：同版內容（檢查再加上同一段說明）最多三次，避免無限重跑。
+        // BR-22：所有入口都經過這裡；核對看的是「這次做了什麼」，沒有說明就不能排入。
+        note = await IsReviewStageAsync(stage) ? note?.Trim() ?? "" : null;
+        if (note == "") throw new DomainException(ErrorCodes.ValidationFailed, 400, "送核對前要寫下這次做了什麼");
+        // BR-11：同版內容（核對再加上同一段說明）最多三次，避免無限重跑。
         var count = await db.AiRuns.CountAsync(run => run.ProjectId == item.ProjectId &&
             run.WorkItemId == item.Id && run.StageId == stage.Id && run.ContentVersion == item.ContentVersion &&
             run.Note == note);

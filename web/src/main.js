@@ -6,5 +6,6 @@ import './styles/layout.css'
 import './styles/board.css'
 import './styles/dialog.css'
 import './styles/history.css'
+import './styles/ask.css'
 
 createApp(App).mount('#app')

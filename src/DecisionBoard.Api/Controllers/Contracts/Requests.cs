@@ -13,7 +13,7 @@ public record CreateRequest([Required, EnumDataType(typeof(ItemKind))] ItemKind?
 public record EditRequest([Required] int? Version, [Required, MaxLength(200)] string Title, [MaxLength(8000)]
     string? Description);
 
-// assigneeId 不給就維持原本的人，0 代表改成未指派；note 是送檢查時寫的「這次做了什麼」。
+// assigneeId 不給就維持原本的人，0 代表改成未指派；note 是送核對時寫的「這次做了什麼」。
 public record MoveRequest([Required] int? Version, [Required] int? ToStageId, int? AssigneeId = null,
     bool SplitTasks = true, [MaxLength(2000)] string? Note = null);
 

@@ -7,11 +7,18 @@
 /* 標誌就是沿革線：上面實心是現在，下面空心是以前。 */
 .brand path { stroke: var(--muted); stroke-width: 2; }
 .brand .now { fill: var(--done); } .brand .was { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+.icon-button {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  background: none; border-color: transparent; color: var(--muted);
+}
+.icon-button:hover:not(:disabled) { color: var(--text); background: var(--raise); filter: none; }
+.icon-button path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .project-pick { width: auto; max-width: 190px; }
 .tab { background: none; border: 0; border-radius: 7px; color: var(--muted); font-weight: 500; padding: 6px 12px; }
 .tab:hover { color: var(--text); }
 .tab[aria-current='page'] { background: var(--raise); color: var(--text); }
-main { padding: 0 20px 48px; }
+/* 底部留給右下角的圖示，最後一張卡片才不會被蓋住。 */
+main { padding: 0 20px 96px; }
 main.page { max-width: 1120px; margin: 0 auto; padding-top: 24px; }
 .login { max-width: 440px; margin: 6vh auto 0; }
 .login > button, .login form > button { justify-self: start; }
