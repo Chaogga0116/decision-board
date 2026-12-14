@@ -163,7 +163,6 @@
 | `POST /projects/{pid}/runs/{runId}/reject` | `{ version, note }` |
 | `GET /projects/{pid}/knowledge` | 決定清單，含取代關係 |
 | `POST /projects/{pid}/ask` | `{ question }` → 答案與出處 |
-
 | `GET`／`PUT /projects/{pid}/workflow` | 讀取／整份儲存流程（Owner） |
 | `GET`／`POST /projects/{pid}/agents`、`PUT`／`DELETE …/agents/{id}` | Agent 設定（Owner） |
 | `GET`／`POST /projects/{pid}/skills`、`PUT`／`DELETE …/skills/{id}` | Skill 設定（Owner） |
