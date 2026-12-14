@@ -70,6 +70,18 @@
 | BR-11 | 手動重跑只限上一次是 `Failed`／`Rejected`／`Stale`；同一階段、同一內容版本最多 3 次 | 409 `run_limit_reached`／`run_not_retryable` |
 | BR-12 | 被取代的決定不刪除。改需求是常態，同一件事可能被改很多次，所以問答要沿著取代關係找到底：先講**目前有效**的決定，再依時間列出先前的決定，不可把中間某一版當成現況 | — |
 
+### 後台與知識庫的規則
+
+| 編號 | 規則 | 違反時 |
+|---|---|---|
+| BR-13 | 流程整份儲存並整份檢查。story 與 task 各自要有：剛好一個起點、至少一個終點、起點與終點不同；名稱不重複且 1～30 字；最多 12 個階段；路徑只能連同一種卡片且不能連自己；每個階段都能從起點走到；起點能走到某個終點；終點不能綁 Agent；「需要同意」只能設在有 Agent 的階段；Agent 必須屬於本專案 | 422 `workflow_invalid`，附全部原因 |
+| BR-14 | 還有卡片停在上面的階段不能刪 | 409 `stage_in_use`，附階段名稱與卡片數 |
+| BR-15 | 流程設定也有版本號，避免兩個管理者互相蓋掉 | 409 `version_conflict` |
+| BR-16 | 使用中的 Agent（有階段綁它）與 Skill（有 Agent 用它）不能刪 | 409 `agent_in_use`／`skill_in_use` |
+| BR-17 | 送給 AI 之前先檢查內容是否疑似含密碼或金鑰，有就不送出。示範模式也一樣檢查 | 工作 `Failed`＋`secret_detected`；提問回 422 `secret_detected`，且不保存該問題 |
+| BR-18 | 答不出來的問題列為「待補的知識」。管理者補上決定後，該問題結案，同樣的問題下次就答得出來 | — |
+| BR-19 | 專案沒有設定 AI 憑證就用示範模式；設定了就一律用客戶自己的金鑰，失敗時**不會**偷偷退回示範模式 | 工作 `Failed`，附原因代碼 |
+
 ## 4. 權限
 
 | 動作 | Owner | Member | Viewer | 非成員 |
@@ -87,7 +99,9 @@
 `IAiProvider` 有兩個方法：`ProposeAsync`（提建議）與 `AnswerAsync`（回答問題）。
 
 - `DemoAiProvider`：不需要金鑰的示範模式，用固定規則模擬，**不是真的 AI**，畫面與 API 都要標示 `provider: "demo"`。
-- `AnthropicAiProvider`：使用客戶自己的金鑰（第二包）。
+- `AnthropicAiProvider`：使用客戶自己的金鑰，以官方 C# SDK 呼叫，並用結構化輸出限制格式。連線位址固定為官方網址，不開放客戶填網址，避免伺服器被拿去連內部網路。
+
+真 AI 的失敗代碼：`ai_credential_invalid`（金鑰無效或無法解密）、`ai_rate_limited`（額度或頻率限制）、`ai_refused`（模型拒答）、`ai_truncated`（輸出被截斷）、`ai_timeout`、`ai_unavailable`（服務暫時無法使用）、`ai_invalid_output`。拒答與截斷的內容一律不採用。
 
 所有 Agent 共用同一種輸出，所以客戶新增 Agent 不需要改程式：
 
@@ -122,7 +136,8 @@
 |---|---|
 | 越權看到別的專案 | 所有查詢都從成員資格出發；非成員 404；檢索在 SQL 內就限定專案 |
 | 卡片內容夾帶指令操控 AI（提示詞注入） | AI 沒有任何工具，只能回固定格式的建議；出處由伺服器重驗；改資料一定要人同意 |
-| AI 金鑰外洩 | 加密保存、API 只回末四碼、不寫進日誌與錯誤訊息（第二包） |
+| AI 金鑰外洩 | 以 ASP.NET Core Data Protection 加密，且每個專案用不同的用途字串，密文搬到別的專案也解不開；API 只回末四碼；不寫進日誌與錯誤訊息 |
+| 客戶把密碼貼進卡片，跟著送給 AI | 送出前以規則檢查，疑似就不送（BR-17） |
 | SQL 注入 | EF Core 參數化；全文檢索的查詢字串只由切好的字詞組成，並以參數傳入 |
 | 帳號被猜 | 密碼雜湊、登入限流；示範密碼於首次啟動隨機產生，只印在主控台，不進程式碼 |
 | 跨站請求 | Cookie 設 `HttpOnly`＋`SameSite=Strict`，不開放 CORS，寫入只接受 JSON |
@@ -146,6 +161,14 @@
 | `POST /projects/{pid}/runs/{runId}/reject` | `{ version, note }` |
 | `GET /projects/{pid}/knowledge` | 決定清單，含取代關係 |
 | `POST /projects/{pid}/ask` | `{ question }` → 答案與出處 |
+
+| `GET`／`PUT /projects/{pid}/workflow` | 讀取／整份儲存流程（Owner） |
+| `GET`／`POST /projects/{pid}/agents`、`PUT`／`DELETE …/agents/{id}` | Agent 設定（Owner） |
+| `GET`／`POST /projects/{pid}/skills`、`PUT`／`DELETE …/skills/{id}` | Skill 設定（Owner） |
+| `GET`／`PUT`／`DELETE /projects/{pid}/ai-credential` | AI 憑證：只回末四碼與模型（Owner） |
+| `POST /projects/{pid}/ai-credential/test` | 用已保存的金鑰測試連線（Owner） |
+| `GET /projects/{pid}/knowledge/gaps` | 待補的知識：還沒有答案的問題 |
+| `POST /projects/{pid}/knowledge` | `{ title, body, resolvesQuestionId? }` 管理者直接補一筆決定（Owner） |
 
 （`version` 在同意與退回時，指的是卡片的 `version`。）
 
