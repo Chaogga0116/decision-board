@@ -112,6 +112,9 @@ using (var scope = app.Services.CreateScope())
 app.UseExceptionHandler();
 app.UseSwagger();
 app.UseSwaggerUI();
+// 畫面建置在 wwwroot：只提供靜態檔與首頁，不做萬用回退，所以找不到的 /api 路徑仍照原樣回 404。
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.Use(async (context, next) =>
@@ -126,6 +129,8 @@ app.Use(async (context, next) =>
 });
 app.UseRateLimiter();
 app.MapControllers();
+// 找不到的 /api 路徑一律回 problem+json，不會落到首頁。
+app.MapFallback("/api/{**path}", context => ApiErrors.WriteAsync(context, 404, ErrorCodes.NotFound, "找不到資料"));
 app.Run();
 
 public partial class Program;

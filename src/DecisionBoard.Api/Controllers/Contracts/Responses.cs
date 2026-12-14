@@ -145,10 +145,14 @@ public record ProjectResponse(int Id, string Name, Role Role);
 
 public record MessageResponse(string Message);
 
+// 卡片在目前階段、目前內容版本的最新一筆 AI 工作狀態，供看板標出「等你決定」。
+public record LatestRunResponse(int WorkItemId, RunStatus Status);
+
 public record BoardResponse(
     List<StageResponse> Stages,
     List<StageTransitionResponse> Transitions,
-    List<WorkItemResponse> WorkItems);
+    List<WorkItemResponse> WorkItems,
+    List<LatestRunResponse> LatestRuns);
 
 public record WorkItemDetailResponse : WorkItemResponse
 {

@@ -1,3 +1,7 @@
-import { createApp, h } from 'vue'
+import { createApp } from 'vue'
+import App from './App.vue'
+import './styles/base.css'
+import './styles/layout.css'
+import './styles/history.css'
 
-createApp({ render: () => h('p', '建置中') }).mount('#app')
+createApp(App).mount('#app')

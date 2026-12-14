@@ -1,0 +1,23 @@
+/* 沿革線：一條直線串起同一件事的歷次決定。實心點＝目前有效，空心點＝已被取代。 */
+.dot {
+  display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); flex: none;
+}
+.dot.current { background: var(--current); border-color: var(--current); }
+.dot.superseded { background: var(--surface); border-color: var(--superseded); }
+.dot.pending { background: var(--pending-bg); border-color: var(--pending); }
+.dot.plain { background: var(--superseded); border-color: var(--superseded); }
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline > li { position: relative; padding: 0 0 16px 28px; }
+.timeline > li::before {
+  content: ""; position: absolute; left: 5px; top: 14px; bottom: -2px; width: 2px; background: var(--line);
+}
+.timeline > li:last-child { padding-bottom: 0; }
+.timeline > li:last-child::before { display: none; }
+.timeline > li > .dot { position: absolute; left: 0; top: 5px; }
+.entry-title { font-weight: 700; overflow-wrap: anywhere; }
+.entry-title.old { text-decoration: line-through; color: var(--superseded); }
+.entry-meta { font-size: 13px; color: var(--muted); }
+.entry-body { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote {
+  border-left: 3px solid var(--line); padding: 2px 10px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere;
+}

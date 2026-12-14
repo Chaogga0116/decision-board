@@ -44,6 +44,24 @@ public class ProjectAccess(BoardDb db)
         return new(
             stages.Select(StageResponse.From).ToList(),
             transitions.Select(StageTransitionResponse.From).ToList(),
-            workItems.Select(WorkItemResponse.From).ToList());
+            workItems.Select(WorkItemResponse.From).ToList(),
+            await LatestRunsAsync(projectId));
+    }
+
+    private async Task<List<LatestRunResponse>> LatestRunsAsync(int projectId)
+    {
+        // 只看目前階段與目前內容版本，內容改過或卡片移走後，舊狀態就不再出現。
+        var query =
+            from item in db.WorkItems
+            from run in db.AiRuns
+            where item.ProjectId == projectId && run.WorkItemId == item.Id &&
+                run.StageId == item.StageId && run.ContentVersion == item.ContentVersion
+            orderby run.Id
+            select new { run.WorkItemId, run.Status };
+        var runs = await query.ToListAsync();
+        return runs
+            .GroupBy(run => run.WorkItemId)
+            .Select(group => new LatestRunResponse(group.Key, group.Last().Status))
+            .ToList();
     }
 }
