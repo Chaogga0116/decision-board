@@ -32,6 +32,8 @@ public class KnowledgeService(BoardDb db, Retrieval retrieval)
     {
         WorkflowRules.ValidateText(request.Title, 200, true);
         WorkflowRules.ValidateText(request.Body, 4000, true);
+        // BR-17：手動決定之後也會送給 AI，疑似密碼不得保存。
+        SecretScanner.EnsureSafe([request.Title, request.Body]);
         await using var transaction = await db.Database.BeginTransactionAsync();
         var question = request.ResolvesQuestionId.HasValue
             ? await db.QaRecords.SingleOrDefaultAsync(record =>

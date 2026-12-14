@@ -3,6 +3,13 @@ namespace DecisionBoard.Api.Domain;
 // 集中 API 對外使用的錯誤代碼，讓服務與回應維持一致。
 public static class ErrorCodes
 {
+    public const string SecretDetected = "secret_detected";
+    public const string CredentialNotSet = "credential_not_set";
+    public const string AiCredentialInvalid = "ai_credential_invalid";
+    public const string AiRateLimited = "ai_rate_limited";
+    public const string AiRefused = "ai_refused";
+    public const string AiTruncated = "ai_truncated";
+    public const string AiUnavailable = "ai_unavailable";
     // 流程違反完整性規則。
     public const string WorkflowInvalid = "workflow_invalid";
     // 階段仍有卡片停留。

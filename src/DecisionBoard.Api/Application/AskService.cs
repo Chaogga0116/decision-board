@@ -3,20 +3,25 @@ using DecisionBoard.Api.Controllers.Contracts;
 using DecisionBoard.Api.Domain;
 using DecisionBoard.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace DecisionBoard.Api.Application;
 
 // 只依本專案檢索結果回答，驗證 AI 出處並保存問答紀錄。
-public class AskService(BoardDb db, Retrieval retrieval, IAiProvider ai)
+public class AskService(BoardDb db, Retrieval retrieval, AiProviderResolver resolver, IOptions<AiOptions> options)
 {
     public async Task<AskResponse> AskAsync(
         int projectId, int userId, string question, CancellationToken cancellationToken)
     {
         WorkflowRules.ValidateText(question, 500, true);
+        SecretScanner.EnsureSafe([question]);
         var knowledge = await retrieval.SearchAsync(projectId, TextGrams.Question(question));
+        SecretScanner.EnsureSafe(knowledge
+            .SelectMany(entry => new[] { entry.Title, entry.Body, entry.RelatedQuestion }));
+        var ai = await resolver.ResolveAsync(projectId);
         var answer = knowledge.Count == 0
             ? Answer.NotFound()
-            : await GenerateAnswerAsync(question, knowledge, cancellationToken);
+            : await GenerateAnswerAsync(ai, question, knowledge, cancellationToken);
         db.QaRecords.Add(new()
         {
             ProjectId = projectId,
@@ -28,14 +33,14 @@ public class AskService(BoardDb db, Retrieval retrieval, IAiProvider ai)
         });
         await db.SaveChangesAsync();
         var citations = await BuildCitationsAsync(projectId, answer, knowledge);
-        return new(answer.Answered, answer.AnswerText, citations, ai.Name);
+        return new(answer.Answered, answer.AnswerText, citations, ai.Name, ai.Model);
     }
 
     private async Task<Answer> GenerateAnswerAsync(
-        string question, List<KnowledgeEntry> knowledge, CancellationToken cancellationToken)
+        IAiProvider ai, string question, List<KnowledgeEntry> knowledge, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        timeout.CancelAfter(TimeSpan.FromSeconds(options.Value.TimeoutSeconds));
         try
         {
             var answer = await ai.AnswerAsync(new(question, knowledge), timeout.Token).WaitAsync(timeout.Token);

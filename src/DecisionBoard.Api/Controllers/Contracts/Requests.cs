@@ -5,6 +5,8 @@ namespace DecisionBoard.Api.Controllers.Contracts;
 
 public record Resolution(int KnowledgeId, string Action);
 
+public record AiCredentialRequest([Required] string ApiKey, [Required] string Model);
+
 public record CreateRequest([Required, EnumDataType(typeof(ItemKind))] ItemKind? Kind, [Required, MaxLength(200)]
     string Title, [MaxLength(8000)] string? Description, int? ParentId);
 

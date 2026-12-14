@@ -28,8 +28,11 @@ public class BoardDb(DbContextOptions<BoardDb> options) : DbContext(options)
 
     public DbSet<QaRecord> QaRecords => Set<QaRecord>();
 
+    public DbSet<AiCredential> AiCredentials => Set<AiCredential>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AiCredential>().HasKey(credential => credential.ProjectId);
         modelBuilder.Entity<User>().HasIndex(user => user.UserName).IsUnique();
         modelBuilder.Entity<Project>().Property(project => project.WorkflowVersion).IsConcurrencyToken();
         modelBuilder.Entity<ProjectMember>().HasKey(member => new { member.ProjectId, member.UserId });

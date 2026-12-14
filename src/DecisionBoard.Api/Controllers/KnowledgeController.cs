@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace DecisionBoard.Api.Controllers;
 
 [Authorize, ApiController, Route("api/projects")]
+[ProducesResponseType(typeof(ProblemDetails), 422, "application/problem+json")]
 public class KnowledgeController(ProjectAccess access, AskService service, KnowledgeService knowledge) : ControllerBase
 {
     private int UserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);

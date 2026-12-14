@@ -6,12 +6,25 @@ using DecisionBoard.Api.Controllers;
 using DecisionBoard.Api.Domain;
 using DecisionBoard.Api.Infrastructure;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+var defaultPath = Path.Combine(builder.Environment.ContentRootPath, "data", "decision-board.db");
+var protection = builder.Services.AddDataProtection().SetApplicationName("DecisionBoard");
+builder.Services.AddOptions<KeyManagementOptions>().Configure<IConfiguration, ILoggerFactory>(
+    (options, config, loggerFactory) =>
+    {
+        var path = Path.GetFullPath(config["Database:Path"] ?? defaultPath);
+        var directory = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(path)!, "keys"));
+        options.XmlRepository = new FileSystemXmlRepository(directory, loggerFactory);
+    });
+if (OperatingSystem.IsWindows()) protection.ProtectKeysWithDpapi();
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.Configure<ApiBehaviorOptions>(options => options.InvalidModelStateResponseFactory = _ =>
@@ -25,12 +38,11 @@ builder.Services.AddSwaggerGen(options => options.SwaggerDoc("v1", new()
 {
     Title = "來龍去脈決定看板",
     Version = "v1",
-    Description = "示範模式：登入、專案看板、需求建議同意及附出處的問答。"
+    Description = "登入、專案看板、AI 憑證設定、需求建議同意及附出處的問答。"
 }));
 builder.Services.AddDbContext<BoardDb>((services, options) =>
 {
     var config = services.GetRequiredService<IConfiguration>();
-    var defaultPath = Path.Combine(builder.Environment.ContentRootPath, "data", "decision-board.db");
     var path = Path.GetFullPath(config["Database:Path"] ?? defaultPath);
     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
     var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
@@ -47,6 +59,14 @@ builder.Services.AddScoped<WorkflowService>();
 builder.Services.AddScoped<AgentService>();
 builder.Services.AddScoped<SkillService>();
 builder.Services.AddScoped<KnowledgeService>();
+builder.Services.AddOptions<AiOptions>().Configure<IConfiguration>((options, config) =>
+{
+    options.Models = config.GetSection("Ai:Models").Get<string[]>() ?? options.Models;
+    options.TimeoutSeconds = config.GetValue("Ai:TimeoutSeconds", 120);
+});
+builder.Services.AddSingleton(new HttpClient { Timeout = Timeout.InfiniteTimeSpan });
+builder.Services.AddScoped<AiCredentialService>();
+builder.Services.AddScoped<AiProviderResolver>();
 builder.Services.AddSingleton<PasswordHasher<User>>();
 builder.Services.AddSingleton<LoginPassword>();
 builder.Services.AddSingleton<RunQueue>();

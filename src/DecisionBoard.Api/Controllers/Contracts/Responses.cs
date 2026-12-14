@@ -120,7 +120,8 @@ public record AiRunResponse(
     int? DecidedById,
     DateTime? DecidedAt,
     string? RejectionNote,
-    Proposal? Proposal)
+    Proposal? Proposal,
+    string? Model = null)
 {
     public static AiRunResponse From(AiRun entity) => new(
             entity.Id,
@@ -137,7 +138,7 @@ public record AiRunResponse(
             entity.DecidedAt,
             entity.RejectionNote,
             entity.ProposalJson is null ? null :
-            JsonSerializer.Deserialize<Proposal>(entity.ProposalJson, ApiJson.Json));
+            JsonSerializer.Deserialize<Proposal>(entity.ProposalJson, ApiJson.Json), entity.Model);
 }
 
 public record ProjectResponse(int Id, string Name, Role Role);
@@ -167,7 +168,13 @@ public record CitationResponse(
     int KnowledgeId, string Title, string Quote, DateTime DecidedAt,
     string DecidedBy, int? SourceWorkItemNumber, bool IsCurrent);
 
-public record AskResponse(bool Answered, string Answer, List<CitationResponse> Citations, string Provider);
+public record AskResponse(bool Answered, string Answer, List<CitationResponse> Citations,
+    string Provider, string? Model = null);
+
+public record AiCredentialResponse(string Provider, string? Model, string? KeyLast4,
+    DateTime? UpdatedAt, string[]? AvailableModels);
+
+public record AiCredentialTestResponse(bool Ok, string? ErrorCode = null);
 
 public record WorkflowResponse(int Version, List<WorkflowStage> Stages, List<WorkflowTransition> Transitions);
 

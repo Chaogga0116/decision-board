@@ -151,6 +151,8 @@ public class AiRun
 
     public string Provider { get; set; } = "demo";
 
+    public string? Model { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public int? DecidedById { get; set; }
@@ -160,10 +162,24 @@ public class AiRun
     public string? RejectionNote { get; set; }
 }
 
+// 保存專案的加密 AI 憑證，公開回應只能使用末四碼與模型資訊。
+public class AiCredential
+{
+    public int ProjectId { get; set; }
+
+    public string EncryptedKey { get; set; } = "";
+
+    public string KeyLast4 { get; set; } = "";
+
+    public string Model { get; set; } = "";
+
+    public DateTime UpdatedAt { get; set; }
+
+    public int UpdatedById { get; set; }
+}
+
 public class KnowledgeEntry
 {
-    public string? RelatedQuestion { get; set; }
-
     public int Id { get; set; }
 
     public int ProjectId { get; set; }
@@ -171,6 +187,8 @@ public class KnowledgeEntry
     public string Title { get; set; } = "";
 
     public string Body { get; set; } = "";
+
+    public string? RelatedQuestion { get; set; }
 
     public int? SourceWorkItemId { get; set; }
 

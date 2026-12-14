@@ -30,15 +30,14 @@ public class ApprovalService(
         if (item.StageId != run.StageId || item.ContentVersion != run.ContentVersion)
             throw WorkflowRules.WorkflowError(ErrorCodes.StaleProposal);
         WorkflowRules.CheckVersion(item, version);
-        var queued = approve ? await ApplyApprovalAsync(projectId, userId, item, run, resolutions) : [];
+        var (queued, supersededIds) = approve
+            ? await ApplyApprovalAsync(projectId, userId, item, run, resolutions)
+            : (new List<AiRun>(), new List<int>());
         item.Version++;
         item.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         foreach (var pending in queued) queue.Notify(pending.Id);
-        var supersededIds = resolutions?
-            .Where(resolution => resolution.Action == "supersede")
-            .Select(resolution => resolution.KnowledgeId) ?? [];
         logger.LogInformation("{Action}工作 {RunId}，決定人 {UserId}，取代決定 {SupersededIds}",
             approve ? "同意" : "退回", runId, userId, string.Join(',', supersededIds));
         return item;
@@ -62,7 +61,7 @@ public class ApprovalService(
         return run;
     }
 
-    private async Task<List<AiRun>> ApplyApprovalAsync(
+    private async Task<(List<AiRun> Queued, List<int> Superseded)> ApplyApprovalAsync(
         int projectId, int userId, WorkItem item, AiRun run, List<Resolution>? resolutions)
     {
         var proposal = JsonSerializer.Deserialize<Proposal>(run.ProposalJson!, ApiJson.Json)!;
@@ -77,17 +76,36 @@ public class ApprovalService(
         };
         db.KnowledgeEntries.Add(entry);
         await db.SaveChangesAsync();
-        foreach (var resolution in resolutions!.Where(resolution => resolution.Action == "supersede"))
+        var supersededIds = await SupersedeAsync(projectId, item.Id, entry.Id, resolutions!);
+        var queued = await CreateTasksAsync(projectId, userId, item, run, proposal);
+        await retrieval.IndexAsync(entry);
+        return (queued, supersededIds);
+    }
+
+    private async Task<List<int>> SupersedeAsync(
+        int projectId, int itemId, int replacementId, List<Resolution> resolutions)
+    {
+        foreach (var resolution in resolutions.Where(resolution => resolution.Action == "supersede"))
         {
             var updated = await db.KnowledgeEntries
                 .Where(entry => entry.ProjectId == projectId && entry.Id == resolution.KnowledgeId &&
                     entry.SupersededById == null)
-                .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.SupersededById, entry.Id));
+                .ExecuteUpdateAsync(update => update.SetProperty(entry => entry.SupersededById, replacementId));
             if (updated != 1) throw WorkflowRules.WorkflowError(ErrorCodes.StaleProposal);
         }
-        var queued = await CreateTasksAsync(projectId, userId, item, run, proposal);
-        await retrieval.IndexAsync(entry);
-        return queued;
+        // BR-20：同意的是本卡新內容，僅保留人明確選擇並存的舊決定。
+        var keptIds = resolutions
+            .Where(resolution => resolution.Action == "keep")
+            .Select(resolution => resolution.KnowledgeId)
+            .ToArray();
+        await db.KnowledgeEntries
+            .Where(previous => previous.ProjectId == projectId && previous.SourceWorkItemId == itemId &&
+                previous.Id != replacementId && previous.SupersededById == null && !keptIds.Contains(previous.Id))
+            .ExecuteUpdateAsync(update => update.SetProperty(previous => previous.SupersededById, replacementId));
+        return await db.KnowledgeEntries
+            .Where(previous => previous.ProjectId == projectId && previous.SupersededById == replacementId)
+            .Select(previous => previous.Id)
+            .ToListAsync();
     }
 
     private static void ValidateResolutions(Proposal proposal, List<Resolution>? resolutions)
@@ -113,7 +131,7 @@ public class ApprovalService(
             .SingleAsync(stage => stage.ProjectId == projectId && stage.Kind == ItemKind.Task && stage.IsInitial);
         var number = await workItems.NextWorkItemNumberAsync(projectId);
         var items = new List<WorkItem>();
-        foreach (var task in proposal.Tasks)
+        foreach (var task in await NewTasksAsync(projectId, item.Id, proposal.Tasks))
         {
             var child = new WorkItem
             {
@@ -122,7 +140,7 @@ public class ApprovalService(
                 Kind = ItemKind.Task,
                 ParentId = item.Id,
                 StageId = start.Id,
-                Title = task.Title,
+                Title = task.Title.Trim(),
                 Description = task.Description,
                 CreatedById = userId
             };
@@ -134,5 +152,18 @@ public class ApprovalService(
         if (start.AgentId.HasValue)
             foreach (var child in items) queued.Add(await runs.EnqueueAsync(child, start));
         return queued;
+    }
+
+    private async Task<List<TaskDraft>> NewTasksAsync(int projectId, int itemId, List<TaskDraft> tasks)
+    {
+        // BR-20：去除頭尾空白比對，包含這次建議內的重複名稱。
+        var titles = (await db.WorkItems
+                .Where(child => child.ProjectId == projectId && child.ParentId == itemId &&
+                    child.Kind == ItemKind.Task)
+                .Select(child => child.Title)
+                .ToListAsync())
+            .Select(title => title.Trim())
+            .ToHashSet(StringComparer.Ordinal);
+        return tasks.Where(task => titles.Add(task.Title.Trim())).ToList();
     }
 }

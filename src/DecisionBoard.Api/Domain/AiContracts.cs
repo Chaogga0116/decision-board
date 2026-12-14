@@ -26,6 +26,8 @@ public interface IAiProvider
 {
     string Name { get; }
 
+    string? Model => null;
+
     Task<Proposal> ProposeAsync(ProposalInput input, CancellationToken cancellationToken);
 
     Task<Answer> AnswerAsync(AnswerInput input, CancellationToken cancellationToken);

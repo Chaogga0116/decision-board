@@ -27,6 +27,7 @@ public class TestApp : WebApplicationFactory<Program>
     public string LogLevel = "Warning";
     public IAiProvider? Provider;
     public Action<IServiceCollection>? ConfigureServices;
+    public Dictionary<string, string?> Settings = new();
     public readonly LogCapture Logs = new();
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.ConfigureLogging(log => log.ClearProviders().AddProvider(Logs)).ConfigureServices(services =>
     {
@@ -40,7 +41,7 @@ public class TestApp : WebApplicationFactory<Program>
             ["RateLimits:Login"] = LoginLimit.ToString(),
             ["RateLimits:Ask"] = AskLimit.ToString(),
             ["Logging:LogLevel:Default"] = LogLevel
-        }));
+        }.Concat(Settings)));
     public async Task<HttpClient> Login(string name = "an")
     {
         var client = CreateClient(new() { AllowAutoRedirect = false });
