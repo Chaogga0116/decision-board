@@ -53,13 +53,16 @@ public class DefectRegressionTests
         var next = Stage(await Board(client), "Story", 2);
         await Error(await client.PostAsJsonAsync(Root + $"work-items/{Id(item)}/move", new
         {
-            version = Id(item, "version"), toStageId = next
+            version = Id(item, "version"), toStageId = next, note = DefaultNote
         }), 409, "approval_required");
         var retry = await Json(await client.PostAsJsonAsync(Root + $"work-items/{Id(item)}/runs", new { }));
         retry = await Wait(client, Id(retry));
         Assert.Equal(Id(item, "contentVersion"), Id(retry, "contentVersion"));
         item = await Json(await client.PostAsJsonAsync(Root + $"runs/{Id(retry)}/approve", Approval(item, retry)));
-        Assert.Equal(next, Id(await Move(client, item, next), "stageId"));
+        // 同意後可以帶著說明送進檢查階段；檢查結果由示範檢查員決定，這裡只守「能前進」。
+        var moved = await Move(client, item, next, DefaultNote);
+        Assert.Equal(next, Id(moved, "stageId"));
+        await Settled(client, Id((await Detail(client, moved))["runs"]![0]!));
     }
 
     [Fact]

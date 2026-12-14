@@ -11,35 +11,34 @@ const props = defineProps({
 })
 defineEmits(['update:modelValue'])
 const name = `conflict-${props.conflict.knowledgeId}`
+const options = [
+  ['supersede', '取代舊決定', '以後以這次為準，舊的留在沿革裡。'],
+  ['keep', '兩個都算數', '不衝突，兩筆同時有效。']
+]
 </script>
 
 <template>
-  <fieldset class="surface stack">
-    <legend>衝突：{{ old ? old.title : '編號 ' + conflict.knowledgeId }}</legend>
-    <p>{{ conflict.explanation }}</p>
-    <div class="pair">
-      <div>
-        <h3><span class="dot superseded" aria-hidden="true"></span> 以前決定的</h3>
+  <fieldset class="conflict">
+    <legend class="sr-only">衝突：{{ old ? old.title : '編號 ' + conflict.knowledgeId }}</legend>
+    <div class="versus">
+      <div class="was">
+        <p class="side"><span class="dot superseded" aria-hidden="true"></span>以前決定的</p>
         <p v-if="old" class="entry-title">{{ old.title }}</p>
-        <p v-if="old" class="entry-meta">
-          <span class="mono">{{ dateText(old.decidedAt) }}</span> · {{ old.decidedBy }}
-        </p>
         <p class="quote">{{ conflict.quote }}</p>
+        <p v-if="old" class="entry-meta"><span class="mono">{{ dateText(old.decidedAt) }}</span> {{ old.decidedBy }}決定</p>
       </div>
-      <div>
-        <h3><span class="dot current" aria-hidden="true"></span> 這次要改成的</h3>
+      <div class="now">
+        <p class="side"><span class="dot current" aria-hidden="true"></span>這次要改成的</p>
         <p class="entry-title">{{ next.title }}</p>
         <p class="entry-body">{{ next.body }}</p>
       </div>
     </div>
-    <div v-if="canChoose" class="choices">
-      <label>
-        <input type="radio" :name="name" value="supersede" :checked="modelValue === 'supersede'"
-          @change="$emit('update:modelValue', 'supersede')" />取代舊決定
-      </label>
-      <label>
-        <input type="radio" :name="name" value="keep" :checked="modelValue === 'keep'"
-          @change="$emit('update:modelValue', 'keep')" />兩者並存
+    <p class="muted">{{ conflict.explanation }}</p>
+    <div v-if="canChoose" class="options side-by-side">
+      <label v-for="[value, label, hint] in options" :key="value" :class="{ picked: modelValue === value }">
+        <input type="radio" :name="name" :value="value" :checked="modelValue === value"
+          @change="$emit('update:modelValue', value)" />
+        <span><b>{{ label }}</b><small>{{ hint }}</small></span>
       </label>
     </div>
   </fieldset>

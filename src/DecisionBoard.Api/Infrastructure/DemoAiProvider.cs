@@ -28,17 +28,51 @@ public class DemoAiProvider : IAiProvider
             .Take(10)
             .ToList();
         if (tasks.Count == 0) tasks.Add(new(item.Title, ""));
-        var conflicts = FindConflicts(input);
+        var conflicts = FindConflicts(item.Title + " " + item.Description, input.Knowledge,
+            "這項需求可能改變既有的限制，請確認是否取代。");
         var summary = Clip(item.Title + "：" + item.Description.Split('\n')[0], 1000);
         var body = string.IsNullOrWhiteSpace(item.Description) ? item.Title : Clip(item.Description, 4000);
         return Task.FromResult(new Proposal(summary, new(item.Title, body), tasks, conflicts, []));
     }
 
-    private static List<Conflict> FindConflicts(ProposalInput input)
+    // 示範模式的檢查只有兩條固定規則：碰到仍有效的限制，或自己寫明沒做決定要求的事。
+    public Task<Review> ReviewAsync(ReviewInput input, CancellationToken cancellationToken)
     {
-        var grams = TextGrams.Split(input.Item.Title + " " + input.Item.Description);
+        var current = input.Knowledge.Where(entry => entry.SupersededById is null).ToList();
+        var findings = FindConflicts($"{input.Item.Title} {input.Item.Description} {input.Note}", current,
+                "這張卡做的事碰到這筆仍有效的決定。要嘛改做法，要嘛先改決定。")
+            .Concat(FindSkipped(input.Note, current))
+            .DistinctBy(finding => finding.KnowledgeId)
+            .Take(10)
+            .ToList();
+        var summary = findings.Count > 0
+            ? $"有 {findings.Count} 項和目前的決定不符，先退回處理。"
+            : $"比對了 {current.Count} 筆相關的決定，沒有發現不符。";
+        return Task.FromResult(new Review(findings.Count == 0, summary, findings));
+    }
+
+    private static IEnumerable<Conflict> FindSkipped(string note, List<KnowledgeEntry> current)
+    {
+        foreach (var skipped in Regex.Split(note, @"[，。！？；\r\n]")
+            .Where(part => Regex.IsMatch(part, "還沒|沒有|沒做|先不|未完成|未做|略過|跳過")))
+        {
+            var grams = TextGrams.Split(skipped);
+            foreach (var entry in current)
+            {
+                var sentence = Regex.Split(entry.Body, @"(?<=[。！？])|[\r\n]")
+                    .FirstOrDefault(sentence => TextGrams.Split(sentence).Intersect(grams).Count() >= 3);
+                if (sentence is not null)
+                    yield return new(entry.Id, sentence, $"決定要求做這件事，但這次寫了「{skipped.Trim()}」。");
+            }
+        }
+    }
+
+    private static List<Conflict> FindConflicts(
+        string text, IEnumerable<KnowledgeEntry> knowledge, string explanation)
+    {
+        var grams = TextGrams.Split(text);
         var conflicts = new List<Conflict>();
-        foreach (var entry in input.Knowledge.Where(entry => entry.SupersededById is null))
+        foreach (var entry in knowledge.Where(entry => entry.SupersededById is null))
         {
             var sentence = Regex.Split(entry.Body, @"(?<=[。！？])|[\r\n]")
                 .FirstOrDefault(sentence => Regex.IsMatch(sentence, "不做|只做|僅|只支援|暫不|不支援|不提供"));
@@ -46,7 +80,7 @@ public class DemoAiProvider : IAiProvider
                 .Intersect(grams)
                 .Count();
             if (sentence is not null && overlap >= 3)
-                conflicts.Add(new(entry.Id, sentence, "這項需求可能改變既有的限制，請確認是否取代。"));
+                conflicts.Add(new(entry.Id, sentence, explanation));
         }
         return conflicts;
     }

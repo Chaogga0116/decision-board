@@ -57,6 +57,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<Retrieval>();
 builder.Services.AddScoped<WorkflowService>();
 builder.Services.AddScoped<AgentService>();
+builder.Services.AddScoped<ReviewService>();
 builder.Services.AddScoped<SkillService>();
 builder.Services.AddScoped<KnowledgeService>();
 builder.Services.AddOptions<AiOptions>().Configure<IConfiguration>((options, config) =>

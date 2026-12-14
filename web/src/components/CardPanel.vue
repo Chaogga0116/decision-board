@@ -1,30 +1,38 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
-import { aiErrorText, isWorking } from '../texts.js'
 import { canEdit, isOwner } from '../session.js'
+import { isWorking } from '../texts.js'
 import { usePolling } from '../usePolling.js'
 import CardContent from './CardContent.vue'
 import CardMoves from './CardMoves.vue'
 import ChildTasks from './ChildTasks.vue'
-import ProposalView from './ProposalView.vue'
+import ModalBox from './ModalBox.vue'
 import RunHistory from './RunHistory.vue'
+import RunStrip from './RunStrip.vue'
 import StaleNotice from './StaleNotice.vue'
+import UserTag from './UserTag.vue'
 
-// onChanged 用屬性接收而不用 emit：面板關掉後才完成的操作，也要能通知看板更新。
+// 卡片抽屜：內容、移動、AI 進度、子 task 與歷史。onChanged 用屬性接收：面板關掉後才完成的操作也要能通知看板。
 const props = defineProps({ projectId: Number, itemId: Number, board: Object, onChanged: Function })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'move', 'open-plan', 'open-review'])
 const changed = () => props.onChanged?.()
 const item = ref(null)
 const runs = ref([])
-const knowledge = ref([])
 const error = ref(null)
 const busy = ref(false)
-const box = ref(null)
 const slow = ref(false)
-const current = computed(() => runs.value.find((r) => r.stageId === item.value.stageId &&
-  r.contentVersion === item.value.contentVersion) || null)
+const modeOf = (run) => props.board.agents.find((a) => a.id === run.agentId)?.mode
+const current = computed(() => {
+  const run = runs.value.find((r) => r.stageId === item.value.stageId && r.contentVersion === item.value.contentVersion)
+  return run ? { ...run, mode: modeOf(run), tasks: run.proposal?.tasks.length, conflicts: run.proposal?.conflicts.length } : null
+})
+const review = computed(() => {
+  const run = runs.value.find((r) => r.review && r.movedToStageId === item.value.stageId)
+  return run ? { runId: run.id, passed: run.review.passed, findings: run.review.findings.length } : null
+})
 const stage = computed(() => props.board.stages.find((s) => s.id === item.value.stageId))
+const assignee = computed(() => props.board.members.find((m) => m.id === item.value.assigneeId)?.displayName || '')
 const poller = usePolling(async () => {
   const run = await api.run(props.projectId, current.value.id)
   if (isWorking(run.status)) return false
@@ -39,11 +47,9 @@ async function load() {
   const mine = ++asked
   try {
     const detail = await api.item(props.projectId, props.itemId)
-    const entries = await api.knowledge(props.projectId)
     if (mine < shown) return // 比畫面舊的回應晚到，不採用
     shown = mine
     runs.value = [...detail.runs].sort((a, b) => b.id - a.id)
-    knowledge.value = entries
     item.value = detail
     error.value = null
     slow.value = false
@@ -52,7 +58,6 @@ async function load() {
     error.value = e
   }
 }
-
 async function act(call) {
   busy.value = true
   try {
@@ -67,50 +72,28 @@ async function act(call) {
 }
 const save = (title, description) => act(() =>
   api.editItem(props.projectId, item.value.id, { version: item.value.version, title, description }))
-const move = (stageId) => act(() => api.moveItem(props.projectId, item.value.id, stageId, item.value.version))
 const retry = () => act(() => api.retryRun(props.projectId, item.value.id))
 const reload = async () => { changed(); await load() }
-// 拖曳選字時可能在背景放開滑鼠，只有「按下」也在背景才算要關閉。
-let pressedBack = false
-// 原生對話框：Esc、焦點鎖定、關閉後焦點還原都由瀏覽器負責。
-onMounted(() => { box.value.showModal(); load() })
+const needsRun = computed(() => !current.value && stage.value?.agentId && canEdit())
+onMounted(load)
 </script>
 
 <template>
-  <dialog ref="box" class="panel" aria-label="卡片內容" @close="emit('close')" 
-    @mousedown="pressedBack = $event.target === box" @click.self="pressedBack && box.close()">
-    <div class="panel-body stack">
-      <div class="row">
-        <h2 v-if="item" class="mono">#{{ item.number }}</h2>
-        <span class="spacer"></span>
-        <button type="button" class="quiet" @click="box.close()">關閉</button>
+  <ModalBox drawer :title="item ? `#${item.number} ${item.kind === 'Story' ? '需求' : 'task'}` : '卡片'" @close="emit('close')">
+    <StaleNotice v-if="error" :error="error" @reload="reload" />
+    <template v-if="item">
+      <p class="row"><span class="chip">{{ stage?.name }}</span><UserTag :name="assignee" /></p>
+      <CardContent :item="item" :editable="canEdit()" :busy="busy" @save="save" />
+      <RunStrip :run="current" :review="review" :can-edit="canEdit()" :can-approve="isOwner()" :busy="busy"
+        @open-plan="emit('open-plan', current.id, item)" @open-review="emit('open-review', review.runId, item)" @retry="retry" />
+      <p v-if="slow" class="notice">AI 比預期久。<button type="button" class="link" @click="load">重新讀取</button></p>
+      <div v-if="needsRun" class="row">
+        <button type="button" class="quiet" :disabled="busy" @click="retry">請 AI 看這份內容</button>
       </div>
-      <StaleNotice v-if="error" :error="error" @reload="reload" />
-      <template v-if="item">
-        <p class="muted">目前階段：{{ stage?.name }}</p>
-        <CardContent :item="item" :editable="canEdit()" :busy="busy" @save="save" />
-        <CardMoves v-if="canEdit()" :item="item" :board="board" :busy="busy" @move="move" />
-        <section v-if="current" class="stack" aria-label="AI 分析">
-          <h3>AI 建議 <span v-if="current.provider === 'demo'" class="chip pending">示範模式（不是真的 AI）</span></h3>
-          <p v-if="isWorking(current.status)" role="status">分析中……每秒會自動更新，完成後這裡會出現建議。</p>
-          <p v-if="slow" class="notice">分析比預期久。<button type="button" @click="load">重新讀取</button></p>
-          <p v-if="current.status === 'Failed'" class="error">{{ aiErrorText(current.errorCode) }}</p>
-          <p v-if="current.status === 'Stale'" class="notice">這份建議已過期，請重新分析。</p>
-          <p v-if="current.status === 'Approved'" class="muted">這份建議已同意，決定已記下。</p>
-          <p v-if="current.status === 'Rejected'" class="muted">這份建議已退回。</p>
-          <ProposalView v-if="current.status === 'AwaitingApproval'" :key="current.id" :project-id="projectId" :run="current"
-            :item="item" :knowledge="knowledge" :can-approve="isOwner()" @done="reload" @fail="(e) => (error = e)" />
-          <button v-if="canEdit() && ['Failed', 'Stale', 'Rejected'].includes(current.status)" type="button" :disabled="busy"
-            @click="retry">重新分析</button>
-        </section>
-        <section v-else-if="stage?.agentId && canEdit()" class="surface stack">
-          <p>這個階段有 AI 分析，但這份內容還沒有分析過。</p>
-          <div><button type="button" :disabled="busy" @click="retry">請 AI 分析</button></div>
-        </section>
-        <ChildTasks :children="item.children" :stages="board.stages" />
-        <RunHistory :runs="runs.filter((r) => r !== current)" :any-run="runs.length > 0" />
-      </template>
-      <p v-else-if="!error" role="status">讀取中……</p>
-    </div>
-  </dialog>
+      <CardMoves v-if="canEdit()" :item="item" :board="board" :run="current" :busy="busy" @move="(s) => emit('move', item, s)" />
+      <ChildTasks v-if="item.kind === 'Story'" :children="item.children" :stages="board.stages" />
+      <RunHistory :runs="runs" :mode-of="modeOf" @open-review="(id) => emit('open-review', id, item)" />
+    </template>
+    <p v-else-if="!error" role="status">讀取中……</p>
+  </ModalBox>
 </template>

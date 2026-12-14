@@ -98,8 +98,49 @@ public static class TestSupport
         s!["kind"]!.GetValue<string>() == kind && Id(s, "order") == order)!);
     public static async Task<JsonNode> Create(HttpClient client, string title = "報表匯出", string description = "報表只做手動匯出。") =>
         await Json(await client.PostAsJsonAsync("/api/projects/1/work-items", new { kind = "Story", title, description }));
-    public static async Task<JsonNode> Move(HttpClient client, JsonNode item, int stage) => await Json(await client.PostAsJsonAsync(
-        $"/api/projects/1/work-items/{Id(item)}/move", new { toStageId = stage, version = Id(item, "version") }));
+    public static async Task<JsonNode> Move(HttpClient client, JsonNode item, int stage, string? note = null) => await Json(await client.PostAsJsonAsync(
+        $"/api/projects/1/work-items/{Id(item)}/move", MoveBody(item, stage, note)));
+    // 沒給的欄位整個不送，才能分辨「沒給」與「給了空值或 0」。
+    public static JsonObject MoveBody(JsonNode item, int stage, string? note = null, int? assigneeId = null, bool? splitTasks = null)
+    {
+        var body = new JsonObject { ["toStageId"] = stage, ["version"] = Id(item, "version") };
+        if (note is not null) body["note"] = note;
+        if (assigneeId is not null) body["assigneeId"] = assigneeId;
+        if (splitTasks is not null) body["splitTasks"] = splitTasks;
+        return body;
+    }
+    public const string DefaultNote = "已依需求完成並自行測試過";
+    public static JsonNode Card(JsonNode board, int number) => board["workItems"]!.AsArray().Single(card => Id(card!, "number") == number)!;
+    public static async Task<JsonNode> Detail(HttpClient client, JsonNode item) =>
+        await Json(await client.GetAsync($"/api/projects/1/work-items/{Id(item)}"));
+    // 工作離開排隊與執行中才算做完（通過、不符或失敗），最多等十秒。
+    public static async Task<JsonNode> Settled(HttpClient client, int runId)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        JsonNode run;
+        do
+        {
+            run = await Json(await client.GetAsync($"/api/projects/1/runs/{runId}"));
+            if (run["status"]!.GetValue<string>() is not ("Queued" or "Running")) return run;
+            await Task.Delay(25);
+        } while (DateTime.UtcNow < deadline);
+        Assert.Fail($"工作沒有結束：{run}");
+        return run;
+    }
+    // 帶 note 送進檢查階段，等檢查做完；回傳重新讀取的卡片（自動移動會讓版本加一）與那次檢查。
+    public static async Task<(JsonNode Item, JsonNode Run)> SubmitForReview(HttpClient client, JsonNode item, int reviewStage, string note = DefaultNote)
+    {
+        var moved = await Move(client, item, reviewStage, note);
+        var detail = await Detail(client, moved);
+        var runId = detail["runs"]!.AsArray().Where(run => Id(run!, "stageId") == reviewStage).Max(run => Id(run!));
+        var run = await Settled(client, runId);
+        return (await Detail(client, moved), run);
+    }
+    // 兩種卡片的檢查階段都由這個替身通過，用來走完整條流程而不受示範檢查員的判斷影響。
+    public static ControlledAi PassingReviewer() => new()
+    {
+        Review = (_, _) => Task.FromResult(new Review(true, "符合目前的決定", []))
+    };
     public static async Task<JsonNode> Wait(HttpClient client, int runId, string status = "AwaitingApproval")
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);

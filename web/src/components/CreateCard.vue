@@ -1,11 +1,12 @@
 <script setup>
 import { ref } from 'vue'
 import { api } from '../api.js'
+import ModalBox from './ModalBox.vue'
 
-// 在起點階段新增一張卡片。
-const props = defineProps({ projectId: Number, kind: String })
-const emit = defineEmits(['created'])
-const open = ref(false)
+// 新增需求，或在某個需求底下加一張 task。
+const props = defineProps({ projectId: { type: Number, required: true }, parent: { type: Object, default: null } })
+const emit = defineEmits(['close', 'created'])
+const box = ref(null)
 const title = ref('')
 const description = ref('')
 const error = ref('')
@@ -16,12 +17,12 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    const body = { kind: props.kind, title: title.value.trim(), description: description.value }
-    await api.createItem(props.projectId, body)
-    title.value = ''
-    description.value = ''
-    open.value = false
+    await api.createItem(props.projectId, {
+      kind: props.parent ? 'Task' : 'Story', parentId: props.parent?.id ?? null,
+      title: title.value.trim(), description: description.value
+    })
     emit('created')
+    box.value?.close()
   } catch (e) {
     error.value = e.title
   } finally {
@@ -31,16 +32,17 @@ async function submit() {
 </script>
 
 <template>
-  <div>
-    <button v-if="!open" type="button" class="quiet" @click="open = true">新增卡片</button>
-    <form v-else class="surface stack" @submit.prevent="submit">
+  <ModalBox ref="box" :title="parent ? `在 #${parent.number} 加 task` : '新增需求'" @close="emit('close')">
+    <form id="create-form" class="stack" @submit.prevent="submit">
       <label>標題<input v-model="title" maxlength="200" required /></label>
-      <label>描述<textarea v-model="description" maxlength="8000"></textarea></label>
+      <label>描述
+        <textarea v-model="description" maxlength="8000" rows="6"
+          :placeholder="parent ? '' : '客戶說了什麼。用「- 」開頭列點，示範模式會把每一點拆成一張 task。'"></textarea>
+      </label>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <div class="row">
-        <button type="submit" :disabled="busy">新增到起點階段</button>
-        <button type="button" class="quiet" @click="open = false">取消</button>
-      </div>
     </form>
-  </div>
+    <template #foot>
+      <button type="submit" form="create-form" :disabled="busy || !title.trim()">{{ parent ? '加 task' : '新增需求' }}</button>
+    </template>
+  </ModalBox>
 </template>

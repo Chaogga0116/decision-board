@@ -2,8 +2,8 @@
 export const roleText = { Owner: '管理者', Member: '成員', Viewer: '只能看' }
 
 export const runStatusText = {
-  Queued: '分析中',
-  Running: '分析中',
+  Queued: '處理中',
+  Running: '處理中',
   AwaitingApproval: '等你決定',
   Approved: '已同意',
   Rejected: '已退回',
@@ -26,7 +26,7 @@ const aiErrors = {
   ai_failed: 'AI 處理失敗，請再試一次。'
 }
 
-export const aiErrorText = (code) => aiErrors[code] || '分析失敗，請重新分析。'
+export const aiErrorText = (code) => aiErrors[code] || 'AI 沒有完成，請再試一次。'
 // AI 相關的錯誤用上面的說明，其餘用伺服器給的中文標題。
 export const errorText = (error) => aiErrors[error.code] || error.title
 
@@ -35,7 +35,7 @@ export const staleCodes = ['version_conflict', 'stale_proposal', 'already_decide
 
 export const staleHint = {
   version_conflict: '這份資料剛剛被別人改過，你看到的是舊版本。請重新讀取後再操作。',
-  stale_proposal: '這份 AI 建議過期了，不能再同意：卡片內容、階段，或它提到的舊決定已經改變。請重新讀取，再重新分析。',
+  stale_proposal: '這份 AI 建議過期了，不能再同意：卡片內容、階段，或它提到的舊決定已經改變。請重新讀取，再按「重新產生」。',
   already_decided: '這個建議已經有人決定過了。請重新讀取看結果。'
 }
 

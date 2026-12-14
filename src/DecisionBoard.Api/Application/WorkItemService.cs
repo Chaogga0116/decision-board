@@ -6,6 +6,9 @@ using static DecisionBoard.Api.Application.WorkflowRules;
 
 namespace DecisionBoard.Api.Application;
 
+// 移動時一起決定的事：指派給誰、要不要拆 task、送檢查時這次做了什麼。
+public record MoveOptions(int? AssigneeId = null, bool SplitTasks = true, string? Note = null);
+
 // 負責卡片的建立、內容修改與階段移動；流程變更在同一交易內完成。
 public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
 {
@@ -75,23 +78,46 @@ public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
         return item;
     }
 
-    public async Task<WorkItem> MoveAsync(int projectId, int workItemId, int version, int targetStageId)
+    public async Task<WorkItem> MoveAsync(
+        int projectId, int workItemId, int version, int targetStageId, MoveOptions? options = null)
     {
+        options ??= new();
+        ValidateText(options.Note, 2000);
         await using var transaction = await db.Database.BeginTransactionAsync();
         var item = await GetWorkItemAsync(projectId, workItemId);
         CheckVersion(item, version);
         var target = await ValidateMoveAsync(projectId, item, targetStageId);
+        var review = await runs.IsReviewStageAsync(target);
+        if (review && string.IsNullOrWhiteSpace(options.Note))
+            throw new DomainException(ErrorCodes.ValidationFailed, 400, "送核對前要寫下這次做了什麼");
+        await AssignAsync(projectId, item, options.AssigneeId);
         await runs.MarkPendingRunsStaleAsync(workItemId);
-        item.StageId = target.Id;
-        item.Version++;
-        item.UpdatedAt = DateTime.UtcNow;
-        var approved = await runs.HasApprovalAsync(item, target.Id);
-        // BR-03：同內容已同意的分析可重用，不消耗重跑次數。
-        var run = target.AgentId.HasValue && !approved ? await runs.EnqueueAsync(item, target) : null;
+        var run = await EnterStageAsync(item, target, options.SplitTasks, review ? options.Note!.Trim() : null);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         if (run is not null) queue.Notify(run.Id);
         return item;
+    }
+
+    // 呼叫端負責交易、存檔與通知背景工作。
+    internal async Task<AiRun?> EnterStageAsync(WorkItem item, Stage target, bool splitTasks, string? note)
+    {
+        item.StageId = target.Id;
+        item.Version++;
+        item.UpdatedAt = DateTime.UtcNow;
+        if (!target.AgentId.HasValue) return null;
+        // BR-03：同內容已同意的提案可重用；檢查看的是這次做的內容，每次都要重新檢查。
+        if (!await runs.IsReviewStageAsync(target) && await runs.HasApprovalAsync(item, target.Id)) return null;
+        return await runs.EnqueueAsync(item, target, splitTasks, note);
+    }
+
+    private async Task AssignAsync(int projectId, WorkItem item, int? assigneeId)
+    {
+        if (assigneeId is null) return;
+        if (assigneeId != 0 && !await db.ProjectMembers.AnyAsync(member =>
+            member.ProjectId == projectId && member.UserId == assigneeId && member.Role != Role.Viewer))
+            throw new DomainException(ErrorCodes.ValidationFailed, 400, "只能指派給這個專案可以動手的成員");
+        item.AssigneeId = assigneeId == 0 ? null : assigneeId;
     }
 
     private async Task<Stage> ValidateMoveAsync(int projectId, WorkItem item, int targetStageId)
@@ -104,15 +130,18 @@ public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
         var target = await db.Stages
             .SingleOrDefaultAsync(stage => stage.ProjectId == projectId && stage.Id == targetStageId);
         if (target is null) throw new DomainException(ErrorCodes.NotFound, 404, "找不到階段");
-        // BR-01：只能走已設定的路徑，不能藉由直接指定階段跳過流程。
-        if (target.Kind != item.Kind || !allowed.Contains(target.Id))
+        var open = item.Kind == ItemKind.Story && target.IsTerminal && await HasOpenChildrenAsync(projectId, item.Id);
+        // BR-21：拆成 task 的需求，檢查都在 task 上做過了；task 全部完成就可以直接到終點。
+        var childrenDone = item.Kind == ItemKind.Story && target.IsTerminal && !open &&
+            await db.WorkItems.AnyAsync(child => child.ProjectId == projectId && child.ParentId == item.Id);
+        // BR-01：其餘只能走已設定的路徑，不能藉由直接指定階段跳過流程。
+        if (target.Kind != item.Kind || target.Id == stage.Id || !allowed.Contains(target.Id) && !childrenDone && !open)
             throw WorkflowError(ErrorCodes.TransitionNotAllowed, new { allowedStages = allowed });
         // BR-04：往前需要同內容版本的同意，往回則允許重新整理需求。
-        if (stage.RequiresApproval && target.Order > stage.Order && !await runs.HasApprovalAsync(item, stage.Id))
+        if (stage.RequiresApproval && target.Order > stage.Order && !await runs.IsClearedAsync(item, stage))
             throw WorkflowError(ErrorCodes.ApprovalRequired);
         // BR-10：故事不能早於其子工作完成。
-        if (item.Kind == ItemKind.Story && target.IsTerminal && await HasOpenChildrenAsync(projectId, item.Id))
-            throw WorkflowError(ErrorCodes.ChildrenNotDone);
+        if (open) throw WorkflowError(ErrorCodes.ChildrenNotDone);
         return target;
     }
 

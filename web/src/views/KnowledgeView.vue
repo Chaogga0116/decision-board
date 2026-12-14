@@ -30,7 +30,7 @@ onMounted(load)
       <div class="stack">
         <h2>決定的沿革</h2>
         <p class="muted">同一件事的決定串成一條線，最新在上；實心點是目前有效，空心點是已被取代。</p>
-        <p v-if="!chains.length" class="empty">還沒有任何決定。把卡片移到「需求分析」並同意 AI 的建議，就會出現在這裡。</p>
+        <p v-if="!chains.length" class="empty">還沒有任何決定。把需求拖進有 AI 的欄位，同意清單後就會出現在這裡。</p>
         <div v-for="c in chains" :key="c.current.id" class="surface"><HistoryLine :chain="c" /></div>
       </div>
       <GapList :gaps="gaps" :owner="isOwner()" :project-id="session.projectId" @saved="load" />

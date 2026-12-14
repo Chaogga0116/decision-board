@@ -10,6 +10,12 @@ public enum ItemKind
     Story, Task
 }
 
+// 提案：查舊決定、拆 task，由人同意。檢查：核對做完的內容有沒有照目前的決定，通過往前、不符退回。
+public enum AgentMode
+{
+    Plan, Review
+}
+
 public enum RunStatus
 {
     Queued, Running, AwaitingApproval, Approved, Rejected, Failed, Stale
@@ -82,6 +88,8 @@ public class Agent
 
     public string Instructions { get; set; } = "";
 
+    public AgentMode Mode { get; set; }
+
     public bool AllowCreateTasks { get; set; }
 
     public List<Skill> Skills { get; set; } = [];
@@ -118,6 +126,8 @@ public class WorkItem
 
     public int StageId { get; set; }
 
+    public int? AssigneeId { get; set; }
+
     public int ContentVersion { get; set; } = 1;
 
     public int Version { get; set; } = 1;
@@ -145,7 +155,18 @@ public class AiRun
 
     public RunStatus Status { get; set; } = RunStatus.Queued;
 
+    // 移進來時選「整張直接做」就不拆 task，只核對決定。
+    public bool SplitTasks { get; set; } = true;
+
+    // 送檢查時寫的「這次做了什麼」，重新檢查時沿用。
+    public string? Note { get; set; }
+
     public string? ProposalJson { get; set; }
+
+    public string? ReviewJson { get; set; }
+
+    // 檢查完自動移到的階段；卡片還在那裡時，看板才顯示這次的檢查結果。
+    public int? MovedToStageId { get; set; }
 
     public string? ErrorCode { get; set; }
 

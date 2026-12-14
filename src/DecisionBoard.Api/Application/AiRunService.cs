@@ -13,6 +13,22 @@ public class AiRunService(BoardDb db, RunQueue queue)
         run.ProjectId == item.ProjectId && run.WorkItemId == item.Id && run.StageId == stageId &&
         run.ContentVersion == item.ContentVersion && run.Status == RunStatus.Approved);
 
+    // BR-22：檢查看的是「這次做的」，所以只認最近一次的結果；提案只要內容沒變就沿用。
+    public async Task<bool> IsClearedAsync(WorkItem item, Stage stage)
+    {
+        if (!await IsReviewStageAsync(stage)) return await HasApprovalAsync(item, stage.Id);
+        var latest = await db.AiRuns
+            .Where(run => run.ProjectId == item.ProjectId && run.WorkItemId == item.Id && run.StageId == stage.Id &&
+                run.ContentVersion == item.ContentVersion)
+            .OrderByDescending(run => run.Id)
+            .Select(run => (RunStatus?)run.Status)
+            .FirstOrDefaultAsync();
+        return latest == RunStatus.Approved;
+    }
+
+    public async Task<bool> IsReviewStageAsync(Stage stage) => stage.AgentId.HasValue &&
+        await db.Agents.AnyAsync(agent => agent.Id == stage.AgentId && agent.Mode == AgentMode.Review);
+
     public async Task<AiRun> GetRunAsync(int projectId, int runId) =>
         await db.AiRuns.AsNoTracking().SingleOrDefaultAsync(run => run.ProjectId == projectId && run.Id == runId)
         ?? throw new DomainException(ErrorCodes.NotFound, 404, "找不到工作");
@@ -30,11 +46,12 @@ public class AiRunService(BoardDb db, RunQueue queue)
             .SetProperty(run => run.DecidedById, (int?)null)
             .SetProperty(run => run.DecidedAt, (DateTime?)null));
 
-    public async Task<AiRun> EnqueueAsync(WorkItem item, Stage stage)
+    public async Task<AiRun> EnqueueAsync(WorkItem item, Stage stage, bool splitTasks = true, string? note = null)
     {
-        // BR-11：沒有同意過的同版分析最多三次，避免無限重跑。
+        // BR-11：同版內容（檢查再加上同一段說明）最多三次，避免無限重跑。
         var count = await db.AiRuns.CountAsync(run => run.ProjectId == item.ProjectId &&
-            run.WorkItemId == item.Id && run.StageId == stage.Id && run.ContentVersion == item.ContentVersion);
+            run.WorkItemId == item.Id && run.StageId == stage.Id && run.ContentVersion == item.ContentVersion &&
+            run.Note == note);
         if (count >= 3) throw WorkflowError(ErrorCodes.RunLimitReached);
         var run = new AiRun
         {
@@ -42,7 +59,9 @@ public class AiRunService(BoardDb db, RunQueue queue)
             WorkItemId = item.Id,
             StageId = stage.Id,
             AgentId = stage.AgentId!.Value,
-            ContentVersion = item.ContentVersion
+            ContentVersion = item.ContentVersion,
+            SplitTasks = splitTasks,
+            Note = note
         };
         db.AiRuns.Add(run);
         return run;
@@ -62,7 +81,11 @@ public class AiRunService(BoardDb db, RunQueue queue)
              run.Status == RunStatus.AwaitingApproval || run.Status == RunStatus.Approved));
         if (!stage.AgentId.HasValue || blocked)
             throw WorkflowError(ErrorCodes.RunNotRetryable);
-        var run = await EnqueueAsync(item, stage);
+        var previous = await db.AiRuns
+            .Where(run => run.ProjectId == projectId && run.WorkItemId == workItemId && run.StageId == stage.Id)
+            .OrderByDescending(run => run.Id)
+            .FirstOrDefaultAsync();
+        var run = await EnqueueAsync(item, stage, previous?.SplitTasks ?? true, previous?.Note);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         queue.Notify(run.Id);

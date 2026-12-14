@@ -12,15 +12,16 @@ public class ApprovalService(
     RunQueue queue, ILogger<ApprovalService> logger)
 {
     public Task<WorkItem> ApproveAsync(
-        int projectId, int runId, int userId, int version, List<Resolution> resolutions) =>
-        DecideAsync(projectId, runId, userId, version, resolutions, null, true);
+        int projectId, int runId, int userId, int version, List<Resolution> resolutions,
+        List<int>? tasks = null) =>
+        DecideAsync(projectId, runId, userId, version, resolutions, tasks, null, true);
 
     public Task<WorkItem> RejectAsync(int projectId, int runId, int userId, int version, string note) =>
-        DecideAsync(projectId, runId, userId, version, null, note, false);
+        DecideAsync(projectId, runId, userId, version, null, null, note, false);
 
     private async Task<WorkItem> DecideAsync(
         int projectId, int runId, int userId, int version,
-        List<Resolution>? resolutions, string? note, bool approve)
+        List<Resolution>? resolutions, List<int>? tasks, string? note, bool approve)
     {
         if (!approve) WorkflowRules.ValidateText(note, 500, true);
         // BR-08：同意造成的所有寫入都在同一交易，任何失敗都回復。
@@ -38,7 +39,7 @@ public class ApprovalService(
             throw WorkflowRules.WorkflowError(ErrorCodes.StaleProposal);
         }
         var (queued, supersededIds) = approve
-            ? await ApplyApprovalAsync(projectId, userId, item, run, resolutions)
+            ? await ApplyApprovalAsync(projectId, userId, item, run, resolutions, tasks)
             : (new List<AiRun>(), new List<int>());
         item.Version++;
         item.UpdatedAt = DateTime.UtcNow;
@@ -78,10 +79,11 @@ public class ApprovalService(
     }
 
     private async Task<(List<AiRun> Queued, List<int> Superseded)> ApplyApprovalAsync(
-        int projectId, int userId, WorkItem item, AiRun run, List<Resolution>? resolutions)
+        int projectId, int userId, WorkItem item, AiRun run, List<Resolution>? resolutions, List<int>? tasks)
     {
         var proposal = JsonSerializer.Deserialize<Proposal>(run.ProposalJson!, ApiJson.Json)!;
         ValidateResolutions(proposal, resolutions);
+        proposal = proposal with { Tasks = SelectTasks(proposal.Tasks, tasks) };
         var entry = new KnowledgeEntry
         {
             ProjectId = projectId,
@@ -135,6 +137,15 @@ public class ApprovalService(
         if (missing.Length > 0 || resolutions is null || resolutions.Count != conflicts.Length ||
             resolutions.Any(resolution => resolution is null || !conflicts.Contains(resolution.KnowledgeId)))
             throw WorkflowRules.WorkflowError(ErrorCodes.ConflictUnresolved, new { missing });
+    }
+
+    // BR-24：只建立人勾選的 task；序號重複或不在清單內就整份拒絕，不猜使用者的意思。
+    private static List<TaskDraft> SelectTasks(List<TaskDraft> tasks, List<int>? selected)
+    {
+        if (selected is null) return tasks;
+        if (selected.Distinct().Count() != selected.Count || selected.Any(index => index < 0 || index >= tasks.Count))
+            throw new DomainException(ErrorCodes.ValidationFailed, 400, "勾選的 task 不在建議清單內");
+        return selected.Order().Select(index => tasks[index]).ToList();
     }
 
     private async Task<List<AiRun>> CreateTasksAsync(

@@ -53,7 +53,7 @@ public class AiRunsController(ProjectAccess access, AiRunService service, Approv
     {
         await access.RequireAsync(projectId, UserId, Role.Owner);
         return WorkItemResponse.From(await approvals.ApproveAsync(projectId, runId, UserId, request.Version!.Value,
-            request.Resolutions));
+            request.Resolutions, request.Tasks));
     }
 
     [HttpPost("{projectId:int}/runs/{runId:int}/reject"), EndpointSummary("填寫原因並退回建議")]

@@ -9,13 +9,13 @@ import AskView from './views/AskView.vue'
 import BoardView from './views/BoardView.vue'
 import { board, detail, entry, item, run } from './testData.js'
 import { dateText } from './texts.js'
-import { click, find, mount, settle, type } from './testkit.js'
+import { click, drag, find, mount, settle, type } from './testkit.js'
 
 // 出錯、變慢、別人同時操作時，畫面要能自己恢復。
 let view
 afterEach(() => { view?.unmount(); view = null; vi.useRealTimers() })
 const signIn = () => {
-  session.user = { displayName: '小安' }
+  session.user = { id: 1, displayName: '小安' }
   session.projects = [{ id: 1, name: '專案', role: 'Owner' }]
   session.projectId = 1
 }
@@ -28,42 +28,27 @@ it('日期以台灣時間顯示，清晨的決定不會少一天', () => {
   expect(dateText(null)).toBe('')
 })
 
-describe('看板與面板保持一致', () => {
-  it('面板重新讀取後，看板也跟著更新', async () => {
-    signIn()
-    let moved = false
-    fakeServer({
-      ...knowledge,
-      'GET /projects/1/board': () => board({ workItems: [item({ stageId: moved ? 2 : 1 })] }),
-      'GET /projects/1/work-items/7': () => detail([], { stageId: moved ? 2 : 1 }),
-      'POST /projects/1/work-items/7/move': () => fail(409, { code: 'version_conflict', title: '已被修改' })
-    })
-    view = mount(BoardView)
-    await settle()
-    await click(view.root, '.card-btn')
-    moved = true
-    await click(view.root, 'button', '移到「需求分析」')
-    await click(view.root, '[role="alert"] button', '重新讀取')
-    expect(find(view.root, '.column', '需求分析').textContent).toContain('新增訂單前要先有草稿')
-  })
-  it('移動還沒完成就關掉面板，看板仍會更新', async () => {
+describe('看板與視窗保持一致', () => {
+  const doing = () => view.root.querySelector('.cell[aria-label="Doing"]').textContent
+  it('移動還沒完成就關掉視窗，看板仍會更新，也不會關掉後來開的視窗', async () => {
     signIn()
     let moved = false
     const slow = hold()
     fakeServer({
       ...knowledge,
       'GET /projects/1/board': () => board({ workItems: [item({ stageId: moved ? 2 : 1 })] }),
-      'GET /projects/1/work-items/7': () => detail([], { stageId: moved ? 2 : 1 }),
       'POST /projects/1/work-items/7/move': async () => { await slow.wait; moved = true; return item({ stageId: 2 }) }
     })
     view = mount(BoardView)
     await settle()
-    await click(view.root, '.card-btn')
-    await click(view.root, 'button', '移到「需求分析」')
-    await click(view.root, 'button', '關閉')
+    await drag(view.root, 2, 'Doing')
+    await click(view.root, 'dialog button[type="submit"]')
+    await click(view.root, 'dialog button[aria-label="關閉"]')
+    await click(view.root, 'button', '新增需求')
     slow.release()
     await settle()
-    expect(find(view.root, '.column', '需求分析').textContent).toContain('新增訂單前要先有草稿')
+    expect(doing()).toContain('新增訂單前要先有草稿')
+    expect(view.root.querySelector('dialog').textContent).toContain('新增需求')
   })
   it('比較舊的看板回應晚到時不採用', async () => {
     signIn()
@@ -82,12 +67,12 @@ describe('看板與面板保持一致', () => {
     view = mount(BoardView)
     await settle()
     for (let i = 0; i < 2; i++) {
-      await click(view.root, '.card-btn')
-      await click(view.root, 'button', '關閉')
+      await click(view.root, '.card-face')
+      await click(view.root, 'dialog button[aria-label="關閉"]')
     }
     slow.release()
     await settle()
-    expect(find(view.root, '.card-btn').textContent).toContain('第 3 次')
+    expect(find(view.root, '.card-title').textContent).toContain('第 3 次')
   })
 })
 
@@ -114,7 +99,7 @@ describe('分析中的意外', () => {
     })
     await vi.advanceTimersByTimeAsync(3000)
     await settle()
-    expect(view.root.textContent).toContain('摘要文字')
+    expect(view.root.textContent).toContain('清單好了')
   })
   it('讀取途中關掉面板，之後不會再開始輪詢', async () => {
     const slow = hold()
@@ -156,11 +141,10 @@ it('連按兩下只會新增一張卡片、補一筆決定', async () => {
     'POST /projects/1/work-items': async () => { await slow.wait; return {} },
     'POST /projects/1/knowledge': async () => { await slow.wait; return {} }
   })
-  view = mount(CreateCard, { projectId: 1, kind: 'Story' })
-  await click(view.root, 'button', '新增卡片')
+  view = mount(CreateCard, { projectId: 1 })
   await type(view.root, 'input', '新卡')
-  await click(view.root, 'button', '新增到起點階段')
-  await click(view.root, 'button', '新增到起點階段')
+  find(view.root, 'button[type="submit"]').click()
+  await click(view.root, 'button[type="submit"]')
   expect(calls).toHaveLength(1)
   view.unmount()
   view = mount(GapList, { gaps: [{ id: 3, question: '問題', count: 1 }], owner: true, projectId: 1 })
@@ -190,6 +174,7 @@ describe('登入與登出', () => {
       'GET /auth/me': () => fail(401, { code: 'unauthorized', title: '請先登入' }),
       'POST /auth/login': () => ({ displayName: '小安' }),
       'GET /projects': async () => { await slow.wait; return [{ id: 1, name: '專案', role: 'Owner' }] },
+      ...knowledge,
       'GET /projects/1/board': () => board()
     })
     view = mount(App)
@@ -206,6 +191,7 @@ describe('登入與登出', () => {
     fakeServer({
       'GET /auth/me': () => ({ displayName: '小安' }),
       'GET /projects': () => [{ id: 1, name: '專案', role: 'Owner' }],
+      ...knowledge,
       'GET /projects/1/board': () => board(),
       'POST /auth/logout': () => fail(500, { code: 'internal_error', title: '暫時失敗' })
     })

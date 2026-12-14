@@ -60,7 +60,8 @@ public record WorkItemResponse(
     int Version,
     int CreatedById,
     DateTime CreatedAt,
-    DateTime UpdatedAt)
+    DateTime UpdatedAt,
+    int? AssigneeId = null)
 {
     public static WorkItemResponse From(WorkItem entity) => new(
             entity.Id,
@@ -75,7 +76,8 @@ public record WorkItemResponse(
             entity.Version,
             entity.CreatedById,
             entity.CreatedAt,
-            entity.UpdatedAt);
+            entity.UpdatedAt,
+            entity.AssigneeId);
 }
 
 public record KnowledgeEntryResponse(
@@ -121,7 +123,11 @@ public record AiRunResponse(
     DateTime? DecidedAt,
     string? RejectionNote,
     Proposal? Proposal,
-    string? Model = null)
+    string? Model = null,
+    bool SplitTasks = true,
+    string? Note = null,
+    ReviewReport? Review = null,
+    int? MovedToStageId = null)
 {
     public static AiRunResponse From(AiRun entity) => new(
             entity.Id,
@@ -138,21 +144,35 @@ public record AiRunResponse(
             entity.DecidedAt,
             entity.RejectionNote,
             entity.ProposalJson is null ? null :
-            JsonSerializer.Deserialize<Proposal>(entity.ProposalJson, ApiJson.Json), entity.Model);
+            JsonSerializer.Deserialize<Proposal>(entity.ProposalJson, ApiJson.Json), entity.Model,
+            entity.SplitTasks, entity.Note,
+            entity.ReviewJson is null ? null :
+            JsonSerializer.Deserialize<ReviewReport>(entity.ReviewJson, ApiJson.Json), entity.MovedToStageId);
 }
 
 public record ProjectResponse(int Id, string Name, Role Role);
 
 public record MessageResponse(string Message);
 
-// 卡片在目前階段、目前內容版本的最新一筆 AI 工作狀態，供看板標出「等你決定」。
-public record LatestRunResponse(int WorkItemId, RunStatus Status);
+// 卡片在目前階段、目前內容版本的最新一筆 AI 工作狀態，供看板在卡片下方顯示進度與清單摘要。
+public record LatestRunResponse(int WorkItemId, RunStatus Status, int RunId, AgentMode Mode,
+    DateTime CreatedAt, string? ErrorCode, string Provider, int Tasks, int Conflicts);
+
+// 卡片因檢查結果移到目前階段時，附上那次的結果。
+public record LatestReviewResponse(int WorkItemId, int RunId, bool Passed, int Findings);
+
+public record BoardMemberResponse(int Id, string DisplayName, Role Role);
+
+public record BoardAgentResponse(int Id, string Name, AgentMode Mode);
 
 public record BoardResponse(
     List<StageResponse> Stages,
     List<StageTransitionResponse> Transitions,
     List<WorkItemResponse> WorkItems,
-    List<LatestRunResponse> LatestRuns);
+    List<LatestRunResponse> LatestRuns,
+    List<LatestReviewResponse> Reviews,
+    List<BoardMemberResponse> Members,
+    List<BoardAgentResponse> Agents);
 
 public record WorkItemDetailResponse : WorkItemResponse
 {
@@ -182,10 +202,11 @@ public record AiCredentialTestResponse(bool Ok, string? ErrorCode = null);
 
 public record WorkflowResponse(int Version, List<WorkflowStage> Stages, List<WorkflowTransition> Transitions);
 
-public record AgentResponse(int Id, string Name, string Instructions, bool AllowCreateTasks, List<int> SkillIds)
+public record AgentResponse(int Id, string Name, string Instructions, bool AllowCreateTasks, List<int> SkillIds,
+    AgentMode Mode = AgentMode.Plan)
 {
     public static AgentResponse From(Agent agent) => new(agent.Id, agent.Name, agent.Instructions,
-        agent.AllowCreateTasks, agent.Skills.OrderBy(s => s.Id).Select(s => s.Id).ToList());
+        agent.AllowCreateTasks, agent.Skills.OrderBy(s => s.Id).Select(s => s.Id).ToList(), agent.Mode);
 }
 
 public record SkillResponse(int Id, string Name, string Instructions)

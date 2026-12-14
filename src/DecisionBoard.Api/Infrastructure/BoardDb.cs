@@ -46,6 +46,7 @@ public class BoardDb(DbContextOptions<BoardDb> options) : DbContext(options)
         modelBuilder.Entity<WorkItem>().Property(item => item.Version).IsConcurrencyToken();
         modelBuilder.Entity<WorkItem>().HasIndex(item => new { item.ProjectId, item.Number }).IsUnique();
         modelBuilder.Entity<AiRun>().Property(run => run.Status).HasConversion<string>();
+        modelBuilder.Entity<Agent>().Property(agent => agent.Mode).HasConversion<string>();
         modelBuilder.Entity<AiRun>().HasIndex(run => run.WorkItemId)
             .IsUnique().HasFilter("Status IN ('Queued', 'Running', 'AwaitingApproval')");
         modelBuilder.Entity<Agent>().HasMany(agent => agent.Skills).WithMany(skill => skill.Agents);

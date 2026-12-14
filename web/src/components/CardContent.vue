@@ -23,7 +23,7 @@ watch(() => props.item.version, () => {
 </script>
 
 <template>
-  <section class="surface stack">
+  <section class="stack">
     <form v-if="editing" class="stack" @submit.prevent="emit('save', title, description)">
       <p v-if="changedByOthers" class="notice text">這張卡片剛被別人改成「{{ item.title }}」：{{ item.description }}
 儲存會以你下面的內容為準。</p>
@@ -35,7 +35,7 @@ watch(() => props.item.version, () => {
       </div>
     </form>
     <template v-else>
-      <h2 class="text">{{ item.title }}</h2>
+      <h2 class="text card-name">{{ item.title }}</h2>
       <p class="text">{{ item.description || '還沒有描述。' }}</p>
       <div><button v-if="editable" type="button" class="quiet" @click="begin">編輯內容</button></div>
     </template>

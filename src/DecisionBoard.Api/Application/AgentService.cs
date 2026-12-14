@@ -35,6 +35,7 @@ public class AgentService(BoardDb db)
             throw new DomainException(ErrorCodes.ValidationFailed, 400, "Skill 必須屬於本專案");
         agent.Name = name;
         agent.Instructions = request.Instructions.Trim();
+        agent.Mode = request.Mode;
         agent.AllowCreateTasks = request.AllowCreateTasks;
         agent.Skills = skills;
         if (!id.HasValue) db.Agents.Add(agent);

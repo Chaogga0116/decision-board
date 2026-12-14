@@ -91,7 +91,7 @@ public class ManagementApiTests
         var response = await client.PutAsJsonAsync(Root + "workflow", flow);
         await Error(response, 409, "stage_in_use");
         var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
-        Assert.Equal("待辦", problem["stages"]![0]!["name"]!.ToString());
+        Assert.Equal("Todo", problem["stages"]![0]!["name"]!.ToString());
         Assert.Equal(2, Id(problem["stages"]![0]!, "count"));
         Assert.Equal(before.ToJsonString(), (await Workflow(client)).ToJsonString());
         flow = before.DeepClone();
@@ -167,9 +167,12 @@ public class ManagementApiTests
             409, "name_in_use");
         if (resource == "agents")
         {
+            // 專案 2 自己的 Skill，專案 1 的 Agent 不能綁。
+            using var other = await app.Login("ming");
+            var foreignSkill = Id((await Json(await other.GetAsync("/api/projects/2/skills")))[0]!);
             foreach (var path in new[] { "agents", "agents/" + Id(first) })
             {
-                var request = new { name = "跨專案", instructions = "指示", skillIds = new[] { 3 } };
+                var request = new { name = "跨專案", instructions = "指示", skillIds = new[] { foreignSkill } };
                 await Error(path == "agents" ? await client.PostAsJsonAsync(Root + path, request) :
                     await client.PutAsJsonAsync(Root + path, request), 400, "validation_failed");
             }

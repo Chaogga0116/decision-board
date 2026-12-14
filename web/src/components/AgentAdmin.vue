@@ -9,7 +9,7 @@ const skills = ref([])
 const form = ref(null)
 const error = ref('')
 const busy = ref(false)
-const blank = () => ({ id: null, name: '', instructions: '', allowCreateTasks: false, skillIds: [] })
+const blank = () => ({ id: null, name: '', instructions: '', mode: 'Plan', allowCreateTasks: false, skillIds: [] })
 
 async function load() {
   agents.value = await api.agents(session.projectId)
@@ -30,8 +30,9 @@ async function run(call) {
   }
 }
 const save = () => run(() => {
-  const { id, name, instructions, allowCreateTasks, skillIds } = form.value
-  return api.saveAgent(session.projectId, id, { name: name.trim(), instructions, allowCreateTasks, skillIds })
+  const { id, name, instructions, mode, skillIds } = form.value
+  const allowCreateTasks = mode === 'Plan' && form.value.allowCreateTasks
+  return api.saveAgent(session.projectId, id, { name: name.trim(), instructions, mode, allowCreateTasks, skillIds })
 })
 const remove = (a) => run(() => api.deleteAgent(session.projectId, a.id))
 onMounted(() => run(load))
@@ -44,7 +45,8 @@ onMounted(() => run(load))
     <ul class="plain">
       <li v-for="a in agents" :key="a.id" class="surface row">
         <strong class="text">{{ a.name }}</strong>
-        <span class="muted">{{ a.allowCreateTasks ? '可以建議建立 task' : '不建立 task' }}</span>
+        <span class="chip">{{ a.mode === 'Review' ? '核對決定' : '整理需求' }}</span>
+        <span class="muted">{{ a.mode === 'Review' ? '相符往下一欄，不符退回' : a.allowCreateTasks ? '查舊決定並拆 task' : '查舊決定，不拆 task' }}</span>
         <span class="spacer"></span>
         <button type="button" class="quiet" @click="form = { ...a, skillIds: [...a.skillIds] }">編輯</button>
         <button type="button" class="danger" @click="remove(a)">刪除</button>
@@ -53,7 +55,13 @@ onMounted(() => run(load))
     <form v-if="form" class="surface stack" @submit.prevent="save">
       <label>名稱<input v-model="form.name" maxlength="50" required /></label>
       <label>指引<textarea v-model="form.instructions" maxlength="4000" required></textarea></label>
-      <label class="row"><input v-model="form.allowCreateTasks" type="checkbox" />允許 AI 建議建立 task</label>
+      <label>做什麼
+        <select v-model="form.mode">
+          <option value="Plan">整理需求：查舊決定、拆 task，等人同意</option>
+          <option value="Review">核對決定：看做完的內容有沒有照決定，相符往前、不符退回</option>
+        </select>
+      </label>
+      <label v-if="form.mode === 'Plan'" class="row"><input v-model="form.allowCreateTasks" type="checkbox" />允許 AI 建議建立 task</label>
       <fieldset><legend>使用的 Skill</legend>
         <label v-for="s in skills" :key="s.id" class="row">
           <input v-model="form.skillIds" type="checkbox" :value="s.id" />{{ s.name }}

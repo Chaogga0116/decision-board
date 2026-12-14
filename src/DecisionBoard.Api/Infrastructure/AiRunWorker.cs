@@ -87,8 +87,14 @@ public class AiRunWorker(IServiceScopeFactory scopes, RunQueue queue, ILogger<Ai
             .ExecuteUpdateAsync(update => update.SetProperty(run => run.Status, RunStatus.Running), stoppingToken);
         if (claimed != 1) return;
         var run = await db.AiRuns.AsNoTracking().SingleAsync(run => run.Id == runId, stoppingToken);
-        var result = await GenerateProposalAsync(scope.ServiceProvider, db, run, stoppingToken);
+        var result = await GenerateAsync(scope.ServiceProvider, db, run, stoppingToken);
         if (stoppingToken.IsCancellationRequested) return;
+        if (result.Review is not null)
+        {
+            await scope.ServiceProvider.GetRequiredService<ReviewService>()
+                .CompleteAsync(run, result.Review, result.Provider, result.Model);
+            return;
+        }
         // BR-05：只更新仍在執行的工作，卡片改動後的晚到結果不能復活。
         await db.AiRuns
             .Where(run => run.Id == runId && run.Status == RunStatus.Running)
@@ -101,15 +107,15 @@ public class AiRunWorker(IServiceScopeFactory scopes, RunQueue queue, ILogger<Ai
                 .SetProperty(run => run.Model, result.Model), stoppingToken);
     }
 
-    private async Task<ProposalResult> GenerateProposalAsync(
+    private async Task<RunResult> GenerateAsync(
         IServiceProvider services, BoardDb db, AiRun run, CancellationToken stoppingToken)
     {
         IAiProvider? provider = null;
         try
         {
             provider = await services.GetRequiredService<AiProviderResolver>().ResolveAsync(run.ProjectId);
-            return new(await ProposeAsync(services, db, provider, run, stoppingToken), null,
-                provider.Name, provider.Model);
+            var (json, review) = await RunAgentAsync(services, db, provider, run, stoppingToken);
+            return new(json, null, provider.Name, provider.Model, review);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -128,7 +134,7 @@ public class AiRunWorker(IServiceScopeFactory scopes, RunQueue queue, ILogger<Ai
         }
     }
 
-    private static async Task<string> ProposeAsync(
+    private static async Task<(string? Json, ReviewReport? Review)> RunAgentAsync(
         IServiceProvider services, BoardDb db, IAiProvider provider, AiRun run, CancellationToken stoppingToken)
     {
         var item = await db.WorkItems
@@ -138,19 +144,32 @@ public class AiRunWorker(IServiceScopeFactory scopes, RunQueue queue, ILogger<Ai
             .Include(agent => agent.Skills)
             .AsNoTracking()
             .SingleAsync(agent => agent.ProjectId == run.ProjectId && agent.Id == run.AgentId, stoppingToken);
+        var parentTitle = await db.WorkItems
+            .Where(parent => parent.Id == item.ParentId)
+            .Select(parent => parent.Title)
+            .SingleOrDefaultAsync(stoppingToken);
         var knowledge = await services.GetRequiredService<Retrieval>()
-            .SearchAsync(run.ProjectId, TextGrams.Split(item.Title + " " + item.Description));
+            .SearchAsync(run.ProjectId, TextGrams.Split($"{item.Title} {item.Description} {parentTitle} {run.Note}"));
         // BR-17：示範與真 AI 共用送出前檢查，卡片、指示與檢索內容都逐段檢查。
-        SecretScanner.EnsureSafe(new[] { item.Title, item.Description, agent.Instructions }
+        SecretScanner.EnsureSafe(new[] { item.Title, item.Description, parentTitle, run.Note, agent.Instructions }
             .Concat(agent.Skills.Select(skill => skill.Instructions))
             .Concat(knowledge.SelectMany(entry => new[] { entry.Title, entry.Body, entry.RelatedQuestion })));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         var options = services.GetRequiredService<IOptions<AiOptions>>().Value;
         timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
+        if (agent.Mode == AgentMode.Review)
+        {
+            var review = await provider
+                .ReviewAsync(new(item, parentTitle, run.Note ?? "", agent, knowledge), timeout.Token)
+                .WaitAsync(timeout.Token);
+            return (null, ProposalValidator.Validate(review, knowledge));
+        }
         var proposal = await provider.ProposeAsync(new(item, agent, knowledge), timeout.Token).WaitAsync(timeout.Token);
-        var validated = ProposalValidator.Validate(proposal, knowledge, agent.AllowCreateTasks);
-        return JsonSerializer.Serialize(validated, ApiJson.Json);
+        var validated = ProposalValidator.Validate(proposal, knowledge,
+            agent.AllowCreateTasks && run.SplitTasks);
+        return (JsonSerializer.Serialize(validated, ApiJson.Json), null);
     }
 
-    private record ProposalResult(string? Json, string? ErrorCode, string Provider, string? Model);
+    private record RunResult(string? Json, string? ErrorCode, string Provider, string? Model,
+        ReviewReport? Review = null);
 }

@@ -71,6 +71,6 @@ public class WorkItemsController(ProjectAccess access, WorkItemService service) 
     {
         await access.RequireAsync(projectId, UserId, Role.Member);
         return WorkItemResponse.From(await service.MoveAsync(projectId, workItemId, request.Version!.Value,
-            request.ToStageId!.Value));
+            request.ToStageId!.Value, new(request.AssigneeId, request.SplitTasks, request.Note)));
     }
 }

@@ -21,6 +21,13 @@ public class AnthropicAiProvider(string apiKey, string model, HttpClient http, A
             knowledge = AiPrompts.Knowledge(input.Knowledge)
         }), AiPrompts.ProposalSchema(), cancellationToken);
 
+    public Task<Review> ReviewAsync(ReviewInput input, CancellationToken cancellationToken) =>
+        CreateAsync<Review>(AiPrompts.ReviewSystem(input.Agent), AiPrompts.Data(new
+        {
+            input.Item.Title, input.Item.Description, input.ParentTitle, completed = input.Note,
+            knowledge = AiPrompts.Knowledge(input.Knowledge)
+        }), AiPrompts.ReviewSchema(), cancellationToken);
+
     public Task<Answer> AnswerAsync(AnswerInput input, CancellationToken cancellationToken) =>
         CreateAsync<Answer>(AiPrompts.Rules, AiPrompts.Data(new
         {

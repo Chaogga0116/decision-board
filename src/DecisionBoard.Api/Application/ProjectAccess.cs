@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DecisionBoard.Api.Controllers.Contracts;
 using DecisionBoard.Api.Domain;
 using DecisionBoard.Api.Infrastructure;
@@ -45,7 +46,43 @@ public class ProjectAccess(BoardDb db)
             stages.Select(StageResponse.From).ToList(),
             transitions.Select(StageTransitionResponse.From).ToList(),
             workItems.Select(WorkItemResponse.From).ToList(),
-            await LatestRunsAsync(projectId));
+            await LatestRunsAsync(projectId),
+            await LatestReviewsAsync(projectId),
+            await MembersAsync(projectId),
+            await db.Agents
+                .Where(agent => agent.ProjectId == projectId)
+                .Select(agent => new BoardAgentResponse(agent.Id, agent.Name, agent.Mode))
+                .ToListAsync());
+    }
+
+    private Task<List<BoardMemberResponse>> MembersAsync(int projectId)
+    {
+        var query =
+            from member in db.ProjectMembers
+            join user in db.Users on member.UserId equals user.Id
+            where member.ProjectId == projectId
+            orderby user.Id
+            select new BoardMemberResponse(user.Id, user.DisplayName, member.Role);
+        return query.ToListAsync();
+    }
+
+    private async Task<List<LatestReviewResponse>> LatestReviewsAsync(int projectId)
+    {
+        // 卡片離開檢查結果送它去的階段後，那次結果就不再代表現況。
+        var query =
+            from item in db.WorkItems
+            from run in db.AiRuns
+            where item.ProjectId == projectId && run.WorkItemId == item.Id && run.ReviewJson != null
+            orderby run.Id
+            select new { item.StageId, run };
+        return (await query.AsNoTracking().ToListAsync())
+            .GroupBy(entry => entry.run.WorkItemId)
+            .Select(group => group.Last())
+            .Where(entry => entry.run.MovedToStageId == entry.StageId)
+            .Select(entry => (entry.run, report: JsonSerializer.Deserialize<ReviewReport>(entry.run.ReviewJson!, ApiJson.Json)!))
+            .Select(entry => new LatestReviewResponse(
+                entry.run.WorkItemId, entry.run.Id, entry.report.Passed, entry.report.Findings.Count))
+            .ToList();
     }
 
     private async Task<List<LatestRunResponse>> LatestRunsAsync(int projectId)
@@ -54,14 +91,23 @@ public class ProjectAccess(BoardDb db)
         var query =
             from item in db.WorkItems
             from run in db.AiRuns
+            join agent in db.Agents on run.AgentId equals agent.Id
             where item.ProjectId == projectId && run.WorkItemId == item.Id &&
                 run.StageId == item.StageId && run.ContentVersion == item.ContentVersion
             orderby run.Id
-            select new { run.WorkItemId, run.Status };
-        var runs = await query.ToListAsync();
-        return runs
-            .GroupBy(run => run.WorkItemId)
-            .Select(group => new LatestRunResponse(group.Key, group.Last().Status))
+            select new { run, agent.Mode };
+        return (await query.AsNoTracking().ToListAsync())
+            .GroupBy(entry => entry.run.WorkItemId)
+            .Select(group => ToLatestRun(group.Last().run, group.Last().Mode))
             .ToList();
+    }
+
+    private static LatestRunResponse ToLatestRun(AiRun run, AgentMode mode)
+    {
+        var proposal = run.ProposalJson is null
+            ? null
+            : JsonSerializer.Deserialize<Proposal>(run.ProposalJson, ApiJson.Json);
+        return new(run.WorkItemId, run.Status, run.Id, mode, run.CreatedAt, run.ErrorCode, run.Provider,
+            proposal?.Tasks.Count ?? 0, proposal?.Conflicts.Count ?? 0);
     }
 }

@@ -50,8 +50,8 @@ public class ManagementAccessTests
             401 => "unauthorized", 403 => "forbidden", _ => "not_found"
         });
         Assert.Equal(flow.ToJsonString(), (await Workflow(owner)).ToJsonString());
-        Assert.Single((await Json(await owner.GetAsync(Root + "agents"))).AsArray());
-        Assert.Equal(2, (await Json(await owner.GetAsync(Root + "skills"))).AsArray().Count);
+        Assert.Equal(2, (await Json(await owner.GetAsync(Root + "agents"))).AsArray().Count);
+        Assert.Equal(3, (await Json(await owner.GetAsync(Root + "skills"))).AsArray().Count);
         Assert.Equal(4, (await Json(await owner.GetAsync(Root + "knowledge"))).AsArray().Count);
     }
 

@@ -127,9 +127,14 @@ public class KnowledgeGapTests
         foreach (var child in detail["children"]!.AsArray())
         {
             var task = await Move(client, child!, Stage(board, "Task", 1));
-            await Move(client, task, Stage(board, "Task", 2));
+            var (reviewed, _) = await SubmitForReview(client, task, Stage(board, "Task", 2));
+            Assert.Equal(Stage(board, "Task", 3), Id(reviewed, "stageId"));
+            await Move(client, reviewed, Stage(board, "Task", 4));
         }
-        for (var order = 2; order <= 4; order++) item = await Move(client, item, Stage(board, "Story", order));
+        // 檢查通過後故事自動到第 3 階段，最後一步由人放進終點。
+        item = (await SubmitForReview(client, item, Stage(board, "Story", 2))).Item;
+        Assert.Equal(Stage(board, "Story", 3), Id(item, "stageId"));
+        await Move(client, item, Stage(board, "Story", 4));
         var answer = await Json(await client.PostAsJsonAsync(Root + "ask", new { question = "新增訂單有草稿嗎" }));
         Assert.True(answer["answered"]!.GetValue<bool>());
         Assert.StartsWith("目前的決定是「新增訂單前要先有草稿」", answer["answer"]!.ToString());

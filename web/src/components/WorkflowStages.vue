@@ -11,7 +11,7 @@ const roleOf = (s) => (s.isInitial ? 'start' : s.isTerminal ? 'end' : 'middle')
     <table>
       <caption class="sr-only">{{ kind }} 的階段</caption>
       <thead>
-        <tr><th>名稱</th><th>位置</th><th>Agent</th><th>需要同意</th><th>順序</th><th></th></tr>
+        <tr><th>名稱</th><th>位置</th><th>Agent</th><th>通過才能往後</th><th>順序</th><th></th></tr>
       </thead>
       <tbody>
         <tr v-for="s in stagesOf(draft, kind)" :key="s.key">
@@ -27,7 +27,7 @@ const roleOf = (s) => (s.isInitial ? 'start' : s.isTerminal ? 'end' : 'middle')
               <option v-for="a in agents" :key="a.id" :value="a.id">{{ a.name }}</option>
             </select>
           </td>
-          <td><input v-model="s.requiresApproval" type="checkbox" :aria-label="`${s.name} 需要同意`" /></td>
+          <td><input v-model="s.requiresApproval" type="checkbox" :aria-label="`${s.name} 通過才能往後`" /></td>
           <td>
             <div class="row">
               <button type="button" class="quiet" :aria-label="`${s.name} 上移`"

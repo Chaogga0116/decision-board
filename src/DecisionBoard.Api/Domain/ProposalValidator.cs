@@ -29,6 +29,22 @@ public static class ProposalValidator
         return proposal with { Tasks = allowTasks ? proposal.Tasks : [], Conflicts = conflicts };
     }
 
+    public static ReviewReport Validate(Review review, IReadOnlyList<KnowledgeEntry> knowledge)
+    {
+        if (review is null || !Fits(review.Summary, 1000, true) || review.Findings is null ||
+            review.Findings.Count > 10 || review.Findings.Any(finding => finding is null ||
+                !Fits(finding.Quote, 4000, true) || !Fits(finding.Explanation, 1000, true)))
+            throw new DomainException(ErrorCodes.AiInvalidOutput, 502, "檢查結果格式不符規格");
+        var current = knowledge.Where(entry => entry.SupersededById is null).ToList();
+        var findings = review.Findings
+            .Where(finding => QuoteValid(finding.KnowledgeId, finding.Quote, current))
+            .ToList();
+        // BR-23：說不符卻拿不出原文，既不能當退回的理由，也不能當成通過。
+        if (!review.Passed && findings.Count == 0)
+            throw new DomainException(ErrorCodes.AiInvalidOutput, 502, "檢查結果沒有附上有效的決定原文");
+        return new(findings.Count == 0, review.Summary, findings, current.Select(entry => entry.Id).ToList());
+    }
+
     private static void ValidateFields(Proposal proposal)
     {
         if (proposal is null || !Fits(proposal.Summary, 1000, true) || proposal.Decision is null ||

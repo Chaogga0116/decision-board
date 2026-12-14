@@ -16,6 +16,24 @@ export const settle = async () => { for (let i = 0; i < 8; i++) await new Promis
 export const find = (root, selector, text) =>
   [...root.querySelectorAll(selector)].find((el) => !text || el.textContent.includes(text))
 export async function click(root, selector, text) { find(root, selector, text).click(); await settle() }
+// 拖一張卡到某條泳道的某一欄；jsdom 沒有 DataTransfer，用最小替身。
+export async function drag(root, number, column) {
+  const send = async (el, name) => {
+    const event = new Event(name, { bubbles: true, cancelable: true })
+    event.dataTransfer = { setData() {} }
+    el.dispatchEvent(event)
+    await settle()
+    return event.defaultPrevented
+  }
+  const card = root.querySelector(`[data-card="${number}"]`)
+  const cell = card.closest('.lane').querySelector(`.cell[aria-label="${column}"]`)
+  await send(card.querySelector('.card-face'), 'dragstart')
+  const hint = cell.querySelector('.drop-hint')?.textContent || ''
+  const allowed = await send(cell, 'dragover')
+  await send(cell, 'drop')
+  await send(card.querySelector('.card-face'), 'dragend')
+  return { allowed, hint }
+}
 export async function type(root, selector, value) {
   const el = find(root, selector)
   el.value = value

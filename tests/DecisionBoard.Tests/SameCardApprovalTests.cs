@@ -72,7 +72,7 @@ public class SameCardApprovalTests
                 stage.Kind == ItemKind.Task && stage.IsInitial);
             db.WorkItems.Add(new()
             {
-                ProjectId = 1, Number = 4, Kind = ItemKind.Task, ParentId = Id(item),
+                ProjectId = 1, Number = 100, Kind = ItemKind.Task, ParentId = Id(item),
                 Title = " 相同工作 ", StageId = stage.Id, CreatedById = 1
             });
             await db.SaveChangesAsync();

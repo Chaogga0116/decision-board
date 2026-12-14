@@ -31,6 +31,9 @@ public class ControlledAi : IAiProvider
         if (Block) await Release.Task.WaitAsync(token);
         return Propose is null ? await new DemoAiProvider().ProposeAsync(input, token) : await Propose(input, token);
     }
+    public Func<ReviewInput, CancellationToken, Task<Review>>? Review;
+    public Task<Review> ReviewAsync(ReviewInput input, CancellationToken token) =>
+        Review is null ? new DemoAiProvider().ReviewAsync(input, token) : Review(input, token);
     public Task<Answer> AnswerAsync(AnswerInput input, CancellationToken token)
     {
         Interlocked.Increment(ref Answers);

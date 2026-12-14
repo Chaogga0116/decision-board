@@ -7,15 +7,17 @@
 核心流程只有一條：
 
 ```
-卡片進入「需求分析」 → AI 查舊決定、提出建議（拆 task、指出衝突）
-  → 管理者逐項處理衝突並同意 → 建立 task、決定存進知識庫
+需求拖進 Doing → AI 查舊決定、提出清單（拆 task、指出衝突）
+  → 管理者逐項處理衝突、勾選 task 並同意 → 建立 task、決定存進知識庫
+  → task 做完拖進 AI Review → AI 對照目前的決定：相符往前一欄，不符退回一欄
+  → 人驗收（E2E Review）後放進 Done
   → 之後任何人提問 → 依知識庫回答，並附上出處
 ```
 
 三項核心功能：
 
 1. **流程自己設**：每個專案自訂 story 與 task 的階段、可走的路徑，以及哪個階段由哪個 Agent（搭配哪些 Skill）處理。
-2. **AI 先做、人同意才算數**：卡片進入指定階段自動觸發 AI；AI 只能提出建議，不能直接改資料。
+2. **AI 先做、人同意才算數**：卡片進入指定階段自動觸發 AI。AI 只能提出清單，或把核對中的卡片往前、往後移一欄；建立 task、改決定、放進終點都要人來按。
 3. **有出處的問答**：只依本專案知識庫回答，附上來源；找不到就說找不到，並記成「待補的知識」。
 
 刻意不做（第一版）：
@@ -27,6 +29,13 @@
 | 匯入 Jira／Redmine | 先驗證決定紀錄有沒有人用 |
 | 多公司、收費 | 驗證需求之前用不到 |
 | 向量檢索 | 見第 6 節 |
+
+### 看板
+
+- 每個專案預設五欄：Todo、Doing、AI Review、E2E Review、Done。story 與 task 各有自己的流程，名稱相同的階段在畫面上併成同一欄。
+- 拆出 task 的 story 變成一條泳道，標題列寫著它**目前的決定**、誰拍板、改過幾次；還沒拆的 story 與沒有母單的 task 各放一區。
+- 拖卡片換欄，放下後確認指派人；進 AI 階段時另外問「要不要拆成 task」或「這次做了什麼」。不能去的欄位會變暗並說明原因。不用拖曳也能從卡片裡的按鈕移動。
+- AI 的進度與下一步掛在卡片下面，不另外開頁。
 
 ### 一個刻意的簡化：狀態與工作階段合併成一層
 
@@ -41,16 +50,16 @@
 | `ProjectMember` | ProjectId＋UserId（主鍵）、Role：`Owner`／`Member`／`Viewer` |
 | `Stage` | ProjectId、Kind（`Story`／`Task`）、Name、Order、IsInitial、IsTerminal、AgentId?、RequiresApproval |
 | `StageTransition` | FromStageId＋ToStageId（主鍵） |
-| `Agent` | ProjectId、Name、Instructions、AllowCreateTasks；與 `Skill` 多對多 |
+| `Agent` | ProjectId、Name、Instructions、Mode（`Plan` 整理需求／`Review` 核對決定）、AllowCreateTasks；與 `Skill` 多對多 |
 | `Skill` | ProjectId、Name、Instructions |
-| `WorkItem` | ProjectId、Number（專案內流水號，唯一）、Kind、ParentId?、Title、Description、StageId、ContentVersion、Version、CreatedById、CreatedAt、UpdatedAt |
-| `AiRun` | ProjectId、WorkItemId、StageId、AgentId、ContentVersion、Status、ProposalJson?、ErrorCode?、Provider、CreatedAt、DecidedById?、DecidedAt? |
+| `WorkItem` | ProjectId、Number（專案內流水號，唯一）、Kind、ParentId?、Title、Description、StageId、AssigneeId?、ContentVersion、Version、CreatedById、CreatedAt、UpdatedAt |
+| `AiRun` | ProjectId、WorkItemId、StageId、AgentId、ContentVersion、Status、SplitTasks、Note?（這次做了什麼）、ProposalJson?、ReviewJson?、MovedToStageId?、ErrorCode?、Provider、CreatedAt、DecidedById?、DecidedAt? |
 | `KnowledgeEntry` | ProjectId、Title、Body、SourceWorkItemId?、DecidedById、DecidedAt、SupersededById? |
 | `QaRecord` | ProjectId、UserId、Question、Answered、Answer、CitationsJson、CreatedAt |
 
 - `WorkItem.Version`：任何變更都加 1，用來擋同時編輯。
 - `WorkItem.ContentVersion`：只有標題或描述改變才加 1，用來判斷 AI 建議是否過期。
-- `AiRun.Status`：`Queued → Running → AwaitingApproval → Approved／Rejected`；失敗為 `Failed`，內容已改或卡片退回為 `Stale`。
+- `AiRun.Status`：`Queued → Running → AwaitingApproval → Approved／Rejected`；失敗為 `Failed`，內容已改或卡片移走為 `Stale`。核對工作不等人：相符直接 `Approved`，不符直接 `Rejected`，`DecidedById` 留空表示不是人決定的。
 - 時間一律存 UTC。
 
 ## 3. 業務規則
@@ -82,6 +91,11 @@
 | BR-18 | 答不出來的問題列為「待補的知識」。管理者補上決定後，該問題結案，而且問題原文會跟著決定一起納入檢索，所以就算決定的用字和問題不同，同樣的問題下次也答得出來 | — |
 | BR-19 | 專案沒有設定 AI 憑證就用示範模式；設定了就一律用客戶自己的金鑰，失敗時**不會**偷偷退回示範模式 | 工作 `Failed`，附原因代碼 |
 | BR-20 | 同一張卡片改內容後再次同意，這張卡先前仍有效的決定自動被新的取代（同意的就是這張卡的新內容）；若 AI 已把它列為衝突，以人選的結果為準。底下已有同名的 task 不重複建立 | — |
+| BR-21 | 拆成 task 的 story，核對都在 task 上做過了；底下的 task 全部完成，就可以從目前階段直接到終點。沒有 task 的 story 仍要照流程走 | 409 `transition_not_allowed` |
+| BR-22 | 進入綁有「核對決定」Agent 的階段要寫這次做了什麼。核對結果出來後卡片自動移動：相符到流程允許的最近下一階段，不符到最近的上一階段；**不會自動進終點**，沒有合適的階段就留在原地。每次進入都重新核對，往後移動只認最近一次的結果 | 沒寫：400 `validation_failed`；沒通過：409 `approval_required` |
+| BR-23 | AI 說不符，就要指出牴觸哪一筆目前有效的決定並附原文；一個有效的原文都沒有，視為輸出不合格，卡片不動 | 工作 `Failed`＋`ai_invalid_output` |
+| BR-24 | 同意時可以只勾部分 task，沒勾的不建立，決定照樣記下。序號重複或不在清單內就整份拒絕 | 400 `validation_failed` |
+| BR-25 | 卡片只能指派給本專案的管理者或成員，不能指派給只能看的人 | 400 `validation_failed` |
 
 ## 4. 權限
 
@@ -97,14 +111,14 @@
 
 ## 5. AI 契約
 
-`IAiProvider` 有兩個方法：`ProposeAsync`（提建議）與 `AnswerAsync`（回答問題）。
+`IAiProvider` 有三個方法：`ProposeAsync`（提清單）、`ReviewAsync`（核對決定）與 `AnswerAsync`（回答問題）。
 
 - `DemoAiProvider`：不需要金鑰的示範模式，用固定規則模擬，**不是真的 AI**，畫面與 API 都要標示 `provider: "demo"`。
 - `AnthropicAiProvider`：使用客戶自己的金鑰，以官方 C# SDK 呼叫，並用結構化輸出限制格式。連線位址固定為官方網址，不開放客戶填網址，避免伺服器被拿去連內部網路。
 
 真 AI 的失敗代碼：`ai_credential_invalid`（金鑰無效或無法解密）、`ai_rate_limited`（額度或頻率限制）、`ai_refused`（模型拒答）、`ai_truncated`（輸出被截斷）、`ai_timeout`、`ai_unavailable`（服務暫時無法使用）、`ai_invalid_output`（格式或長度不符）、`ai_failed`（其他失敗）。拒答與截斷的內容一律不採用。
 
-所有 Agent 共用同一種輸出，所以客戶新增 Agent 不需要改程式：
+同一種工作的 Agent 共用同一種輸出，所以客戶新增 Agent 不需要改程式：
 
 ```jsonc
 // 建議
@@ -113,6 +127,9 @@
   "tasks": [ { "title": "…", "description": "…" } ],          // 最多 10 筆
   "conflicts": [ { "knowledgeId": 1, "quote": "原文", "explanation": "…" } ],
   "questions": [ "需要人回答的問題" ] }
+// 核對
+{ "passed": false, "summary": "…",
+  "findings": [ { "knowledgeId": 1, "quote": "原文", "explanation": "…" } ] }
 // 回答
 { "answered": true, "answer": "…", "citations": [ { "knowledgeId": 1, "quote": "原文" } ] }
 ```
@@ -123,6 +140,7 @@
 - V-2 `quote` 去除空白後必須真的出現在該筆標題或內文，否則丟棄該筆。
 - V-3 回答說有答案、但沒有任何一筆有效出處時，改成「查不到」。
 - V-4 欄位長度、筆數超過上限就視為失敗，不截斷後硬用。
+- V-5 核對說不符、但沒有任何一筆有效原文時，視為失敗，不退回卡片（BR-23）。
 
 ## 6. 檢索：為什麼是關鍵字，不是向量
 
@@ -155,13 +173,13 @@
 |---|---|
 | `POST /auth/login`、`POST /auth/logout`、`GET /auth/me` | 登入（Cookie） |
 | `GET /projects` | 我參與的專案與角色 |
-| `GET /projects/{pid}/board` | 兩種卡片的階段、可走路徑與卡片 |
+| `GET /projects/{pid}/board` | 兩種卡片的階段、可走路徑、卡片、成員，以及每張卡最近的 AI 工作與核對結果 |
 | `POST /projects/{pid}/work-items` | 建立卡片（從起點階段開始） |
 | `GET`／`PATCH /projects/{pid}/work-items/{id}` | 卡片明細（含 AI 工作與子 task）／修改標題描述 |
-| `POST /projects/{pid}/work-items/{id}/move` | `{ toStageId, version }` |
+| `POST /projects/{pid}/work-items/{id}/move` | `{ toStageId, version, assigneeId?, splitTasks?, note? }`；`assigneeId` 不給表示不變、0 表示未指派 |
 | `POST /projects/{pid}/work-items/{id}/runs` | 手動重跑 AI |
 | `GET /projects/{pid}/runs/{runId}` | AI 工作狀態與建議 |
-| `POST /projects/{pid}/runs/{runId}/approve` | `{ version, resolutions: [{ knowledgeId, action }] }` |
+| `POST /projects/{pid}/runs/{runId}/approve` | `{ version, resolutions: [{ knowledgeId, action }], tasks? }`；`tasks` 是勾選的序號（從 0 起），不給表示全部 |
 | `POST /projects/{pid}/runs/{runId}/reject` | `{ version, note }` |
 | `GET /projects/{pid}/knowledge` | 決定清單，含取代關係 |
 | `POST /projects/{pid}/ask` | `{ question }` → 答案與出處 |
@@ -173,7 +191,7 @@
 | `GET /projects/{pid}/knowledge/gaps` | 待補的知識：還沒有答案的問題 |
 | `POST /projects/{pid}/knowledge` | `{ title, body, resolvesQuestionId? }` 管理者直接補一筆決定（Owner） |
 
-看板回應另外附上每張卡片在目前階段、目前內容的最新 AI 工作狀態（`latestRuns`），讓畫面標出等待決定的卡片。
+看板回應的 `latestRuns` 是每張卡片在目前階段、目前內容的最新 AI 工作；`reviews` 是把卡片送到目前階段的那次核對結果，卡片再移走就不再附上。
 
 （`version` 在同意與退回時，指的是卡片的 `version`。）
 
@@ -185,7 +203,8 @@
 
 ```jsonc
 // 輸入：version 是卡片目前的版本；AI 指出的每一項衝突都要選
-{ "version": 2, "resolutions": [ { "knowledgeId": 4, "action": "supersede" } ] }   // 或 "keep"
+{ "version": 2, "resolutions": [ { "knowledgeId": 4, "action": "supersede" } ],   // 或 "keep"
+  "tasks": [0, 1, 2] }                                                            // 只建立勾選的
 
 // 成功 200：回傳更新後的卡片；task 與決定已在同一個交易內寫入
 { "id": 2, "number": 2, "kind": "Story", "title": "新增訂單前要先有草稿", "stageId": 2, "version": 3, … }
@@ -226,3 +245,4 @@
 1. **核心流程**：登入、看板、移動、示範 AI、同意、知識庫、問答。流程先用種子資料，不含後台。
 2. **後台與真 AI**：自訂流程、Agent、Skill、AI 憑證加密、Anthropic 串接、疑似密碼不送出、待補的知識。
 3. **畫面**：看板、後台、問答三個畫面。
+4. **看板改版**：泳道、拖曳、勾選清單、AI 核對後自動往前或退回、指派人、深淺色。

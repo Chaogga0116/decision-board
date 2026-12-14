@@ -39,11 +39,12 @@ export const api = {
   item: (pid, id) => http.get(`${base(pid)}/work-items/${id}`),
   createItem: (pid, body) => http.post(`${base(pid)}/work-items`, body),
   editItem: (pid, id, body) => http.patch(`${base(pid)}/work-items/${id}`, body),
-  moveItem: (pid, id, toStageId, version) => http.post(`${base(pid)}/work-items/${id}/move`, { toStageId, version }),
+  moveItem: (pid, id, toStageId, version, options = {}) =>
+    http.post(`${base(pid)}/work-items/${id}/move`, { toStageId, version, ...options }),
   retryRun: (pid, id) => http.post(`${base(pid)}/work-items/${id}/runs`, {}),
   run: (pid, runId) => http.get(`${base(pid)}/runs/${runId}`),
-  approve: (pid, runId, version, resolutions) =>
-    http.post(`${base(pid)}/runs/${runId}/approve`, { version, resolutions }),
+  approve: (pid, runId, version, resolutions, tasks) =>
+    http.post(`${base(pid)}/runs/${runId}/approve`, { version, resolutions, tasks }),
   reject: (pid, runId, version, note) => http.post(`${base(pid)}/runs/${runId}/reject`, { version, note }),
   knowledge: (pid) => http.get(`${base(pid)}/knowledge`),
   gaps: (pid) => http.get(`${base(pid)}/knowledge/gaps`),

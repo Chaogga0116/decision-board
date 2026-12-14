@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text.Json;
+using DecisionBoard.Api.Application;
 using DecisionBoard.Api.Domain;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -67,17 +69,33 @@ public static class Seed
                 }
             ]
         };
-        db.Agents.Add(agent);
+        var reviewer = new Agent
+        {
+            ProjectId = projectId,
+            Name = "驗收檢查員",
+            Mode = AgentMode.Review,
+            Instructions = "核對卡片做完的內容有沒有照目前有效的決定。只看決定有沒有被遵守，不評論寫法好壞。",
+            Skills =
+            [
+                new Skill
+                {
+                    ProjectId = projectId,
+                    Name = "逐條核對決定",
+                    Instructions = "把決定拆成一條一條的要求，逐條對照這次做的內容。不符的地方引用決定原文。"
+                }
+            ]
+        };
+        db.Agents.AddRange(agent, reviewer);
         await db.SaveChangesAsync();
+        // 兩種卡片用同一組欄位，需求拆成 task 之後仍在同一張板上。
         foreach (var kind in new[] { ItemKind.Story, ItemKind.Task })
-            await CreateStagesAsync(db, projectId, agent.Id, kind);
+            await CreateStagesAsync(db, projectId, agent.Id, reviewer.Id, kind);
     }
 
-    private static async Task CreateStagesAsync(BoardDb db, int projectId, int agentId, ItemKind kind)
+    private static async Task CreateStagesAsync(
+        BoardDb db, int projectId, int plannerId, int reviewerId, ItemKind kind)
     {
-        var labels = kind == ItemKind.Story
-            ? new[] { "待辦", "需求分析", "進行中", "驗收", "完成" }
-            : new[] { "待辦", "進行中", "完成" };
+        var labels = new[] { "Todo", "Doing", "AI Review", "E2E Review", "Done" };
         var stages = labels.Select((label, index) => new Stage
         {
             ProjectId = projectId,
@@ -86,8 +104,8 @@ public static class Seed
             Order = index,
             IsInitial = index == 0,
             IsTerminal = index == labels.Length - 1,
-            AgentId = kind == ItemKind.Story && index == 1 ? agentId : null,
-            RequiresApproval = kind == ItemKind.Story && index == 1
+            AgentId = index == 2 ? reviewerId : kind == ItemKind.Story && index == 1 ? plannerId : null,
+            RequiresApproval = index == 2 || kind == ItemKind.Story && index == 1
         }).ToArray();
         db.Stages.AddRange(stages);
         await db.SaveChangesAsync();
@@ -97,45 +115,59 @@ public static class Seed
             if (!stages[index + 1].IsTerminal)
                 db.StageTransitions.Add(new() { FromStageId = stages[index + 1].Id, ToStageId = stages[index].Id });
         }
+        // 人工驗收沒過，直接退回去做，不必再經過一次檢查階段。
+        db.StageTransitions.Add(new() { FromStageId = stages[3].Id, ToStageId = stages[1].Id });
     }
 
     private static async Task CreateKnowledgeAndStoryAsync(BoardDb db)
     {
         var entries = CreateDecisions();
         db.KnowledgeEntries.AddRange(entries);
-        var initialStageId = await db.Stages
-            .Where(stage => stage.ProjectId == 1 && stage.Kind == ItemKind.Story && stage.IsInitial)
-            .Select(stage => stage.Id)
-            .SingleAsync();
-        CreateStories(db, initialStageId);
         await db.SaveChangesAsync();
+        var stages = await db.Stages.Where(stage => stage.ProjectId == 1).ToListAsync();
+        await CreateCardsAsync(db, stages, entries.Single(entry => entry.Title == "訂單取消期限"));
         var retrieval = new Retrieval(db);
         foreach (var entry in entries) await retrieval.IndexAsync(entry);
     }
 
-    private static void CreateStories(BoardDb db, int initialStageId)
+    private static async Task CreateCardsAsync(BoardDb db, List<Stage> stages, KnowledgeEntry decision)
     {
-        db.WorkItems.Add(new()
+        var number = 0;
+        WorkItem Add(ItemKind kind, int stage, string title, string description, int? parentId = null, int? assignee = null)
         {
-            ProjectId = 1,
-            Number = 1,
-            Kind = ItemKind.Story,
-            Title = "報表改成每天自動寄送",
-            Description = "客戶希望不用再手動匯出報表，改成每天自動寄送。\n- 每天早上 8 點自動寄送報表\n- 寄送失敗時通知管理者",
-            StageId = initialStageId,
-            CreatedById = 1
-        });
-        db.WorkItems.Add(new()
+            var item = new WorkItem
+            {
+                ProjectId = 1, Number = ++number, Kind = kind, ParentId = parentId, Title = title,
+                Description = description, AssigneeId = assignee, CreatedById = 1,
+                StageId = stages.Single(saved => saved.Kind == kind && saved.Order == stage).Id
+            };
+            db.WorkItems.Add(item);
+            return item;
+        }
+        Add(ItemKind.Story, 0, "報表改成每天自動寄送",
+            "客戶希望不用再手動匯出報表，改成每天自動寄送。\n- 每天早上 8 點自動寄送報表\n- 寄送失敗時通知管理者", assignee: 1);
+        Add(ItemKind.Story, 0, "新增訂單前要先有草稿",
+            "客戶希望新增訂單時可以先存成草稿，確認後再正式儲存。\n" +
+            "- 新增「存成草稿」按鈕\n- 草稿清單可以繼續編輯\n- 正式送出後移除草稿", assignee: 1);
+        var story = Add(ItemKind.Story, 1, "客人可以自己取消訂單",
+            "客人常打電話來取消訂單，希望可以自己在網站上取消。", assignee: 1);
+        await db.SaveChangesAsync();
+        Add(ItemKind.Task, 4, "訂單頁加上取消按鈕", "", story.Id, 2);
+        Add(ItemKind.Task, 3, "超過期限時按鈕改成說明文字", "出貨前一天 18:00 之後不能取消，顯示客服時間。", story.Id, 2);
+        Add(ItemKind.Task, 1, "取消後通知冷藏車排班", "當天 18:00 前整理一次取消名單給排班的人。", story.Id, 2);
+        Add(ItemKind.Task, 0, "取消訂單時可以填原因", "選填，之後統計用。", story.Id);
+        Add(ItemKind.Task, 1, "付款頁加上信用卡", "客人反映轉帳麻煩，付款時可以選信用卡。", assignee: 2);
+        // 範例需求已經走過「同意」，所以有對應的決定與紀錄。
+        decision.SourceWorkItemId = story.Id;
+        db.AiRuns.Add(new()
         {
-            ProjectId = 1,
-            Number = 2,
-            Kind = ItemKind.Story,
-            Title = "新增訂單前要先有草稿",
-            Description = "客戶希望新增訂單時可以先存成草稿，確認後再正式儲存。\n" +
-                "- 新增「存成草稿」按鈕\n- 草稿清單可以繼續編輯\n- 正式送出後移除草稿",
-            StageId = initialStageId,
-            CreatedById = 1
+            ProjectId = 1, WorkItemId = story.Id, StageId = story.StageId, ContentVersion = 1,
+            AgentId = stages.Single(stage => stage.Id == story.StageId).AgentId!.Value,
+            Status = RunStatus.Approved, DecidedById = 1, CreatedAt = decision.DecidedAt, DecidedAt = decision.DecidedAt,
+            ProposalJson = JsonSerializer.Serialize(new Proposal("客人可以在期限前自己取消訂單。",
+                new(decision.Title, decision.Body), [], [], []), ApiJson.Json)
         });
+        await db.SaveChangesAsync();
     }
 
     private static KnowledgeEntry[] CreateDecisions() =>

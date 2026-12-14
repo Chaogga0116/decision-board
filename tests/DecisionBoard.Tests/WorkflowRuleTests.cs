@@ -49,7 +49,7 @@ public class WorkflowRuleTests : IClassFixture<TestApp>
     {
         using var client = await app.Login();
         var (item, run) = await Propose(client);
-        await Error(await client.PostAsJsonAsync($"/api/projects/1/work-items/{Id(item)}/move", new { toStageId = Stage(await Board(client), "Story", 2), version = Id(item, "version") }), 409, "approval_required");
+        await Error(await client.PostAsJsonAsync($"/api/projects/1/work-items/{Id(item)}/move", new { toStageId = Stage(await Board(client), "Story", 2), version = Id(item, "version"), note = DefaultNote }), 409, "approval_required");
         await Error(await client.PostAsJsonAsync($"/api/projects/1/work-items/{Id(item)}/runs", new { }), 409, "run_not_retryable");
         var detail = await Json(await client.GetAsync($"/api/projects/1/work-items/{Id(item)}"));
         Assert.Single(detail["runs"]!.AsArray());
@@ -71,12 +71,14 @@ public class WorkflowRuleTests : IClassFixture<TestApp>
     [Fact]
     public async Task OpenChildren_CannotFinishStory()
     {
+        // 檢查階段改由替身通過，才能讓故事走到最後一個非終點階段。
+        using var app = new TestApp { Provider = PassingReviewer() };
         using var client = await app.Login();
         var (item, run) = await Propose(client);
         item = await Json(await client.PostAsJsonAsync($"/api/projects/1/runs/{Id(run)}/approve", Approval(item, run)));
         var board = await Board(client);
-        item = await Move(client, item, Stage(board, "Story", 2));
-        item = await Move(client, item, Stage(board, "Story", 3));
+        item = (await SubmitForReview(client, item, Stage(board, "Story", 2))).Item;
+        Assert.Equal(Stage(board, "Story", 3), Id(item, "stageId"));
         await Error(await client.PostAsJsonAsync($"/api/projects/1/work-items/{Id(item)}/move", new { toStageId = Stage(board, "Story", 4), version = Id(item, "version") }), 409, "children_not_done");
         var detail = await Json(await client.GetAsync($"/api/projects/1/work-items/{Id(item)}"));
         Assert.Equal(Id(item, "stageId"), Id(detail, "stageId"));
@@ -182,6 +184,7 @@ public class WorkflowRuleTests : IClassFixture<TestApp>
     [Fact]
     public async Task BackwardAndCompletedStory_RespectTransitions()
     {
+        using var app = new TestApp { Provider = PassingReviewer() };
         using var client = await app.Login();
         var board = await Board(client);
         var (item, run) = await Propose(client);
@@ -198,9 +201,11 @@ public class WorkflowRuleTests : IClassFixture<TestApp>
         task = await Move(client, task, Stage(board, "Task", 1));
         task = await Move(client, task, Stage(board, "Task", 0));
         task = await Move(client, task, Stage(board, "Task", 1));
-        await Move(client, task, Stage(board, "Task", 2));
-        item = await Move(client, item, Stage(board, "Story", 2));
-        item = await Move(client, item, Stage(board, "Story", 3));
+        task = (await SubmitForReview(client, task, Stage(board, "Task", 2))).Item;
+        Assert.Equal(Stage(board, "Task", 3), Id(task, "stageId"));
+        await Move(client, task, Stage(board, "Task", 4));
+        item = (await SubmitForReview(client, item, Stage(board, "Story", 2))).Item;
+        Assert.Equal(Stage(board, "Story", 3), Id(item, "stageId"));
         item = await Move(client, item, Stage(board, "Story", 4));
         var response = await client.PostAsJsonAsync($"/api/projects/1/work-items/{Id(item)}/move", new { version = Id(item, "version"), toStageId = Stage(board, "Story", 3) });
         await Error(response, 409, "transition_not_allowed");
@@ -210,7 +215,7 @@ public class WorkflowRuleTests : IClassFixture<TestApp>
     [Fact]
     public async Task A2_ApprovedReentryDoesNotConsumeRunsAndCanAdvance()
     {
-        using var app = new TestApp();
+        using var app = new TestApp { Provider = PassingReviewer() };
         using var client = await app.Login();
         var board = await Board(client);
         var (item, run) = await Propose(client);
@@ -222,6 +227,8 @@ public class WorkflowRuleTests : IClassFixture<TestApp>
         }
         var detail = await Json(await client.GetAsync($"/api/projects/1/work-items/{Id(item)}"));
         Assert.Single(detail["runs"]!.AsArray());
-        await Move(client, item, Stage(board, "Story", 2));
+        // 反覆進出同意過的階段不會多排工作；之後帶說明送檢查，通過就自動前進。
+        var (advanced, _) = await SubmitForReview(client, item, Stage(board, "Story", 2));
+        Assert.Equal(Stage(board, "Story", 3), Id(advanced, "stageId"));
     }
 }
