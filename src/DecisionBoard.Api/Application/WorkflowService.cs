@@ -53,8 +53,10 @@ public class WorkflowService(BoardDb db, AiRunService runs)
         if (reasons.Count > 0)
             throw new DomainException(ErrorCodes.WorkflowInvalid, 422, "流程設定不完整", new { reasons });
         await ReplaceStagesAsync(projectId, stages, request);
+        // BR-15：回應在提交前讀好；提交後再讀，可能拿到別人剛存的版本號，下次儲存就會蓋掉對方。
+        var saved = await ReadAsync(projectId);
         await transaction.CommitAsync();
-        return await GetAsync(projectId);
+        return saved;
     }
 
     private async Task ReplaceStagesAsync(int projectId, List<Stage> stages, WorkflowRequest request)

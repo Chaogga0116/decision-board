@@ -6,6 +6,7 @@ using DecisionBoard.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using static DecisionBoard.Tests.ManagementApiTests;
 using static DecisionBoard.Tests.TestSupport;
 
 namespace DecisionBoard.Tests;
@@ -28,6 +29,20 @@ public class InterleavingTests
         {
             if (command.CommandText.Contains(table) && Interlocked.Exchange(ref pending, null) is { } action) await action();
             return result;
+        }
+    }
+
+    // 在一次儲存提交之後、回應送出之前插入一段動作。
+    private class AfterCommit : DbTransactionInterceptor
+    {
+        private Func<Task>? pending;
+
+        public void Arm(Func<Task> action) => pending = action;
+
+        public override async Task TransactionCommittedAsync(DbTransaction transaction,
+            TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref pending, null) is { } action) await action();
         }
     }
 
@@ -83,6 +98,31 @@ public class InterleavingTests
             (Id(item, "stageId"), item["runs"]![0]!["status"]!.ToString());
         (int, string?) FromBoard(JsonNode data) => (Id(Card(data, 6), "stageId"), data["latestRuns"]!.AsArray()
             .SingleOrDefault(run => Id(run!, "workItemId") == Id(moved))?["status"]!.ToString());
+    }
+
+    // BR-15：甲存檔剛提交、回應還沒送出時乙又存了一次；甲拿到的必須是自己那一版，再存才會被擋下。
+    [Fact]
+    public async Task Workflow_SavedAgainBeforeResponse_FirstResponseKeepsItsOwnVersion()
+    {
+        var pause = new AfterCommit();
+        using var app = new TestApp
+        {
+            ConfigureServices = services =>
+                services.ConfigureDbContext<BoardDb>(options => options.AddInterceptors(pause))
+        };
+        using var client = await app.Login();
+        async Task<JsonNode> Rename(JsonNode flow, string name)
+        {
+            flow["stages"]!.AsArray().First(stage => Id(stage!, "order") == 1)!["name"] = name;
+            return await Json(await client.PutAsJsonAsync(Root + "workflow", flow));
+        }
+        var original = await Workflow(client);
+        pause.Arm(async () => await Rename(await Workflow(client), "乙版"));
+        var first = await Rename(original.DeepClone(), "甲版");
+        Assert.Equal(Id(original, "version") + 1, Id(first, "version"));
+        Assert.Contains(first["stages"]!.AsArray(), stage => stage!["name"]!.ToString() == "甲版");
+        await Error(await client.PutAsJsonAsync(Root + "workflow", first), 409, "version_conflict");
+        Assert.Contains((await Workflow(client))["stages"]!.AsArray(), stage => stage!["name"]!.ToString() == "乙版");
     }
 
     // BR-05：核對依據的決定在途中被取代，相符或不符都已經不算數，卡片不動；重新核對看的是新的決定。

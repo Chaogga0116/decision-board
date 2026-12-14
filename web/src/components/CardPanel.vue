@@ -22,10 +22,9 @@ const runs = ref([])
 const error = ref(null)
 const busy = ref(false)
 const slow = ref(false)
-const modeOf = (run) => props.board.agents.find((a) => a.id === run.agentId)?.mode
 const current = computed(() => {
   const run = runs.value.find((r) => r.stageId === item.value.stageId && r.contentVersion === item.value.contentVersion)
-  return run ? { ...run, mode: modeOf(run), tasks: run.proposal?.tasks.length, conflicts: run.proposal?.conflicts.length } : null
+  return run ? { ...run, tasks: run.proposal?.tasks.length, conflicts: run.proposal?.conflicts.length } : null
 })
 const review = computed(() => {
   const run = runs.value.find((r) => r.review && r.movedToStageId === item.value.stageId)
@@ -93,7 +92,7 @@ onMounted(load)
       </div>
       <CardMoves v-if="canEdit()" :item="item" :board="board" :run="current" :busy="busy" @move="(s) => emit('move', item, s)" />
       <ChildTasks v-if="item.kind === 'Story'" :children="item.children" :stages="board.stages" />
-      <RunHistory :runs="runs" :mode-of="modeOf" @open-review="(id) => emit('open-review', id, item)" />
+      <RunHistory :runs="runs" @open-review="(id) => emit('open-review', id, item)" />
     </template>
     <p v-else-if="!error" role="status">讀取中……</p>
   </ModalBox>

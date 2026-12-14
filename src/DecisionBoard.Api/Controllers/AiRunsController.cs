@@ -15,6 +15,7 @@ public class AiRunsController(ProjectAccess access, AiRunService service, Approv
 
     [HttpPost("{projectId:int}/work-items/{workItemId:int}/runs"), EndpointSummary("重新執行失敗或退回的建議工作")]
     [ProducesResponseType(typeof(AiRunResponse), 200, "application/json")]
+    [ProducesResponseType(typeof(ProblemDetails), 400, "application/problem+json")]
     [ProducesResponseType(typeof(ProblemDetails), 401, "application/problem+json")]
     [ProducesResponseType(typeof(ProblemDetails), 403, "application/problem+json")]
     [ProducesResponseType(typeof(ProblemDetails), 404, "application/problem+json")]

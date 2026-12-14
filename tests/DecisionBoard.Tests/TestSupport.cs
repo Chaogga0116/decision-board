@@ -2,7 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -29,10 +33,12 @@ public class TestApp : WebApplicationFactory<Program>
     public Action<IServiceCollection>? ConfigureServices;
     public Dictionary<string, string?> Settings = new();
     public readonly LogCapture Logs = new();
+    private readonly StatusContract contract = new();
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.ConfigureLogging(log => log.ClearProviders().AddProvider(Logs)).ConfigureServices(services =>
     {
         ConfigureServices?.Invoke(services);
         if (Provider is not null) { services.RemoveAll<IAiProvider>(); services.AddSingleton(Provider); }
+        services.AddSingleton<IStartupFilter>(contract);
     }).ConfigureAppConfiguration((_, config) =>
         config.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -53,7 +59,26 @@ public class TestApp : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         if (disposing && DeleteDatabase) foreach (var path in new[] { DatabasePath, DatabasePath + "-wal", DatabasePath + "-shm" }) File.Delete(path);
+        if (disposing) Assert.Empty(contract.Undeclared);
     }
+}
+
+// 所有測試共用的檢查：實際回過的狀態碼都必須宣告在該支 API 上，Swagger 才不會漏列錯誤。
+public class StatusContract : IStartupFilter
+{
+    public ConcurrentBag<string> Undeclared { get; } = [];
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use(async (context, run) =>
+        {
+            await run(context);
+            var endpoint = context.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? context.GetEndpoint();
+            var declared = endpoint?.Metadata.GetOrderedMetadata<ProducesResponseTypeAttribute>().Select(type => type.StatusCode).ToArray();
+            if (declared is { Length: > 0 } && !declared.Contains(context.Response.StatusCode))
+                Undeclared.Add($"{context.Request.Method} {context.Request.Path} {context.Response.StatusCode}");
+        });
+        next(app);
+    };
 }
 
 public class LogCapture : ILoggerProvider

@@ -36,7 +36,7 @@ export const entry = (id, title, supersededById = null, extra = {}) => ({
   sourceWorkItemNumber: null, relatedQuestion: null, ...extra
 })
 export const run = (extra = {}) => ({
-  id: 11, projectId: 1, workItemId: 7, stageId: 2, agentId: 1, contentVersion: 1, status: 'AwaitingApproval',
+  id: 11, projectId: 1, workItemId: 7, stageId: 2, agentId: 1, mode: 'Plan', contentVersion: 1, status: 'AwaitingApproval',
   errorCode: null, provider: 'demo', createdAt: '2026-12-14T00:00:00Z', rejectionNote: null,
   splitTasks: true, note: null, review: null, movedToStageId: null,
   proposal: {

@@ -65,6 +65,27 @@ public class ReviewGuardTests
         Assert.Equal("Review", changed["mode"]!.ToString());
     }
 
+    // Agent 解除綁定後可以換用途；先前做過的工作仍要照當時的用途顯示。
+    [Fact]
+    public async Task Run_KeepsItsPurposeAfterAgentChangesMode()
+    {
+        using var app = new TestApp { Provider = PassingReviewer() };
+        using var client = await app.Login();
+        var board = await Board(client);
+        var (item, _) = await SubmitForReview(client, Card(board, 6), Stage(board, "Task", 2));
+        var reviewer = await ReviewerId(client);
+        await Bind(client, 2, null);
+        await BindStory(client, 2, null);
+        await Json(await client.PutAsJsonAsync(Root + "agents/" + reviewer, new
+        {
+            name = "改做整理", instructions = "指引", mode = "Plan", allowCreateTasks = false, skillIds = Array.Empty<int>()
+        }));
+        Assert.Equal("Review", (await Detail(client, item))["runs"]![0]!["mode"]!.ToString());
+        var back = await Move(client, item, Stage(board, "Task", 2));
+        Assert.Equal("Review", (await Board(client))["latestRuns"]!.AsArray()
+            .Single(latest => Id(latest!, "workItemId") == Id(back))!["mode"]!.ToString());
+    }
+
     // BR-22：階段後來才改成核對，停在上面的卡片沒有說明，重跑也不能核對。
     [Fact]
     public async Task Retry_InStageLaterBoundToReviewer_WithoutNoteReturns400AndCreatesNoRun()

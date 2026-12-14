@@ -161,6 +161,9 @@ public class AiRun
     // 送核對時寫的「這次做了什麼」，重新核對時沿用。
     public string? Note { get; set; }
 
+    // 工作當時的用途。核對一定有說明；Agent 之後換了用途，舊工作也不會跟著變。
+    public AgentMode Mode => Note is null ? AgentMode.Plan : AgentMode.Review;
+
     public string? ProposalJson { get; set; }
 
     public string? ReviewJson { get; set; }
