@@ -3,12 +3,19 @@ namespace DecisionBoard.Api.Domain;
 // 集中 API 對外使用的錯誤代碼，讓服務與回應維持一致。
 public static class ErrorCodes
 {
+    // 內容疑似含密碼或金鑰。
     public const string SecretDetected = "secret_detected";
+    // 尚未設定 AI 憑證。
     public const string CredentialNotSet = "credential_not_set";
+    // AI 憑證無效或無法解密。
     public const string AiCredentialInvalid = "ai_credential_invalid";
+    // AI 服務限制請求頻率。
     public const string AiRateLimited = "ai_rate_limited";
+    // AI 拒絕回應請求。
     public const string AiRefused = "ai_refused";
+    // AI 回應超過長度上限而截斷。
     public const string AiTruncated = "ai_truncated";
+    // AI 服務暫時無法使用。
     public const string AiUnavailable = "ai_unavailable";
     // 流程違反完整性規則。
     public const string WorkflowInvalid = "workflow_invalid";

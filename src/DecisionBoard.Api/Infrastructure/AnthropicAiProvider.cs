@@ -70,7 +70,7 @@ public class AnthropicAiProvider(string apiKey, string model, HttpClient http, A
         catch (DomainException) { throw; }
         catch (Exception exception)
         {
-            if (cancellationToken.IsCancellationRequested) cancellationToken.ThrowIfCancellationRequested();
+            cancellationToken.ThrowIfCancellationRequested();
             throw Failure(exception switch
             {
                 AnthropicUnauthorizedException or AnthropicForbiddenException => ErrorCodes.AiCredentialInvalid,

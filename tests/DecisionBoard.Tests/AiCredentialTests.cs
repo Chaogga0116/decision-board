@@ -70,7 +70,9 @@ public class AiCredentialTests
         using var client = await app.Login();
         var empty = await Json(await client.GetAsync("/api/projects/1/ai-credential"));
         Assert.Equal("demo", empty["provider"]!.ToString());
-        foreach (var field in new[] { "model", "keyLast4", "updatedAt", "availableModels" }) Assert.Null(empty[field]);
+        foreach (var field in new[] { "model", "keyLast4", "updatedAt" }) Assert.Null(empty[field]);
+        Assert.Equal(new[] { Model, "claude-sonnet-5-5", "claude-haiku-5-5" },
+            empty["availableModels"]!.AsArray().Select(value => value!.ToString()));
         await Error(await client.PostAsync("/api/projects/1/ai-credential/test", null), 409, "credential_not_set");
         var saved = await Save(client);
         Assert.Equal("anthropic", saved["provider"]!.ToString());

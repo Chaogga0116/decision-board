@@ -16,7 +16,7 @@ public class AiCredentialService(BoardDb db, IDataProtectionProvider protection,
     public async Task<AiCredentialResponse> GetAsync(int projectId)
     {
         var credential = await FindAsync(projectId);
-        return credential is null ? new("demo", null, null, null, null) :
+        return credential is null ? new("demo", null, null, null, options.Value.Models) :
             new("anthropic", credential.Model, credential.KeyLast4, credential.UpdatedAt, options.Value.Models);
     }
 

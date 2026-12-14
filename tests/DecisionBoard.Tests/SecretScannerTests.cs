@@ -11,6 +11,25 @@ namespace DecisionBoard.Tests;
 public class SecretScannerTests
 {
     [Theory]
+    [InlineData("API_KEY=abcd1234efgh")]
+    [InlineData("apikey: abcd1234efgh")]
+    [InlineData("api-key: abcd1234efgh")]
+    [InlineData("DB_PASSWORD=Hunter2xyz")]
+    [InlineData("client_secret=abcd1234efgh")]
+    [InlineData("access_token=abcd1234efgh")]
+    [InlineData("\"password\": \"Hunter2xyz\"")]
+    [InlineData("'secret': 'abcd1234efgh'")]
+    [InlineData("password=\"Hunter2xyz\"")]
+    public void CommonAssignments_AreDetected(string text) => Assert.True(SecretScanner.ContainsSecret(text));
+
+    [Theory]
+    [InlineData("max_tokens=16000")]
+    [InlineData("tokens: 160000")]
+    [InlineData("token_count=123456")]
+    [InlineData("\"密碼\": \"請輸入新密碼\"")]
+    public void NonSecretAssignments_AreAllowed(string text) => Assert.False(SecretScanner.ContainsSecret(text));
+
+    [Theory]
     [InlineData("sk-1234567890123")]
     [InlineData("AKIA1234567890ABCDEF")]
     [InlineData("ghp_1234567890")]

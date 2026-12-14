@@ -14,6 +14,9 @@ public static class AiPrompts
         有取代關係時，先講目前有效的決定，再依時間列出先前版本，不可把中間版本當作現況。
         提建議時整理 summary、decision、tasks、conflicts、questions，不直接修改資料。
         tasks、conflicts、questions 各最多十筆。只指出真正衝突且目前有效的決定。
+        各欄位字數上限：summary（摘要）1000 字、title（標題）200 字、decision.body（決定內文）4000 字。
+        explanation（說明）1000 字、questions（待釐清問題）每題 500 字、answer（回答）2000 字以內。
+        tasks.description（工作描述）8000 字、quote（引文）4000 字以內；任一欄位超過上限會整份拒絕。
         """;
 
     public static string ProposalSystem(Agent agent) => Rules + "\nAgent 指示：\n" + agent.Instructions +

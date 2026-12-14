@@ -18,6 +18,48 @@ namespace DecisionBoard.Tests;
 
 public class AiOutputValidationTests
 {
+    [Fact]
+    public void SupersededDecision_IsDroppedFromConflicts()
+    {
+        var entries = new[]
+        {
+            new KnowledgeEntry { Id = 1, Title = "舊決定", Body = "銀行轉帳", SupersededById = 2 },
+            new KnowledgeEntry { Id = 2, Title = "現行決定", Body = "信用卡付款" }
+        };
+        var proposal = new Proposal("摘要", new("標題", "內文"), [],
+            [new(1, "銀行轉帳", "舊衝突"), new(2, "信用卡付款", "現行衝突")], []);
+        var conflict = Assert.Single(ProposalValidator.Validate(proposal, entries, true).Conflicts);
+        Assert.Equal(2, conflict.KnowledgeId);
+        Assert.True(AnswerValidator.Validate(new(true, "先前版本", [new(1, "銀行轉帳")]), entries).Answered);
+    }
+
+    [Fact]
+    public async Task SentSystem_ContainsAllFieldLengthLimits()
+    {
+        var handler = new PromptCaptureHandler();
+        using var http = new HttpClient(handler);
+        var provider = new AnthropicAiProvider("sk-ant-test", "test-model", http, new());
+        await Assert.ThrowsAsync<DomainException>(() => provider.AnswerAsync(new("問題", []), default));
+        var system = JsonNode.Parse(handler.Body)!["system"]!.ToString();
+        foreach (var rule in new[]
+        {
+            "summary（摘要）1000", "title（標題）200", "decision.body（決定內文）4000",
+            "explanation（說明）1000", "questions（待釐清問題）每題 500", "answer（回答）2000"
+        }) Assert.Contains(rule, system);
+    }
+
+    private sealed class PromptCaptureHandler : HttpMessageHandler
+    {
+        public string Body { get; private set; } = "";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new(HttpStatusCode.BadRequest) { Content = new StringContent("{}") };
+        }
+    }
+
     [Theory]
     [InlineData("foreign")]
     [InlineData("fakeQuote")]

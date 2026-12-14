@@ -8,8 +8,8 @@ public static class SecretScanner
     private static readonly Regex Pattern = new(
         @"sk-[A-Za-z0-9_-]{13,}|AKIA[A-Z0-9]{16}|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|" +
         @"-----BEGIN [A-Z ]*PRIVATE KEY-----|" +
-        @"(?:\bpassword\b|\bpasswd\b|\bpwd\b|密碼|\bsecret\b|\btoken\b|\bapi\s+key\b)" +
-        @"\s*[:：=]\s*[^\s\p{IsCJKUnifiedIdeographs}][^\s]{5,}",
+        """(?:(?<![A-Za-z0-9])(?:password|passwd|pwd|secret|token|api[\s_-]*key)\b|密碼)["']?""" +
+        """\s*[:：=]\s*["']?[^\s"'\p{IsCJKUnifiedIdeographs}][^\s"']{5,}""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static bool ContainsSecret(string text) => Pattern.IsMatch(text);
