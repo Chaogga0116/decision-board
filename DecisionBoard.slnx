@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DecisionBoard.Api/DecisionBoard.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DecisionBoard.Tests/DecisionBoard.Tests.csproj" />
+  </Folder>
+</Solution>

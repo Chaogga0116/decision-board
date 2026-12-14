@@ -1,0 +1,29 @@
+# 建置輸出
+bin/
+obj/
+*.user
+.vs/
+.vscode/
+TestResults/
+artifacts/
+
+# 前端
+node_modules/
+dist/
+
+# 執行期資料：資料庫與加密金鑰環，一律不進版控
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# 祕密與本機設定
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+*.pem
+*.pfx
+
+# 本機工作紀錄
+_local/

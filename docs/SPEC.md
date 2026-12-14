@@ -1,0 +1,156 @@
+# 來龍去脈 DecisionBoard — 規格
+
+> 一句話：**會記得每個決定的專案看板。** 需求一改再改，也查得到當初是誰、在什麼時候、為了什麼決定的。
+
+## 1. 範圍
+
+核心流程只有一條：
+
+```
+卡片進入「需求分析」 → AI 查舊決定、提出建議（拆 task、指出衝突）
+  → 管理者逐項處理衝突並同意 → 建立 task、決定存進知識庫
+  → 之後任何人提問 → 依知識庫回答，並附上出處
+```
+
+三項核心功能：
+
+1. **流程自己設**：每個專案自訂 story 與 task 的階段、可走的路徑，以及哪個階段由哪個 Agent（搭配哪些 Skill）處理。
+2. **AI 先做、人同意才算數**：卡片進入指定階段自動觸發 AI；AI 只能提出建議，不能直接改資料。
+3. **有出處的問答**：只依本專案知識庫回答，附上來源；找不到就說找不到，並記成「待補的知識」。
+
+刻意不做（第一版）：
+
+| 不做 | 理由 |
+|---|---|
+| AI 自動寫程式 | 同類工具已經很多；而且需要隔離環境與程式庫權限，風險與工作量都遠超過第一版 |
+| 拖拉式流程設計器 | 先用表單驗證「客戶真的會改流程」，再投資編輯器 |
+| 匯入 Jira／Redmine | 先驗證決定紀錄有沒有人用 |
+| 多公司、收費 | 驗證需求之前用不到 |
+| 向量檢索 | 見第 6 節 |
+
+### 一個刻意的簡化：狀態與工作階段合併成一層
+
+「狀態」與「工作階段」分成兩層，通常是因為看板架在別人的系統上、改不動對方的狀態。這裡資料都在自己手上，兩層都能自訂只會出現「狀態說完成、階段說審查中」的矛盾，所以合併成一層 `Stage`。
+
+## 2. 資料模型
+
+| 實體 | 重點欄位 |
+|---|---|
+| `User` | UserName（唯一）、DisplayName、PasswordHash |
+| `Project` | Name |
+| `ProjectMember` | ProjectId＋UserId（主鍵）、Role：`Owner`／`Member`／`Viewer` |
+| `Stage` | ProjectId、Kind（`Story`／`Task`）、Name、Order、IsInitial、IsTerminal、AgentId?、RequiresApproval |
+| `StageTransition` | FromStageId＋ToStageId（主鍵） |
+| `Agent` | ProjectId、Name、Instructions、AllowCreateTasks；與 `Skill` 多對多 |
+| `Skill` | ProjectId、Name、Instructions |
+| `WorkItem` | ProjectId、Number（專案內流水號，唯一）、Kind、ParentId?、Title、Description、StageId、ContentVersion、Version、CreatedById、CreatedAt、UpdatedAt |
+| `AiRun` | ProjectId、WorkItemId、StageId、AgentId、ContentVersion、Status、ProposalJson?、ErrorCode?、Provider、CreatedAt、DecidedById?、DecidedAt? |
+| `KnowledgeEntry` | ProjectId、Title、Body、SourceWorkItemId?、DecidedById、DecidedAt、SupersededById? |
+| `QaRecord` | ProjectId、UserId、Question、Answered、Answer、CitationsJson、CreatedAt |
+
+- `WorkItem.Version`：任何變更都加 1，用來擋同時編輯。
+- `WorkItem.ContentVersion`：只有標題或描述改變才加 1，用來判斷 AI 建議是否過期。
+- `AiRun.Status`：`Queued → Running → AwaitingApproval → Approved／Rejected`；失敗為 `Failed`，內容已改或卡片退回為 `Stale`。
+- 時間一律存 UTC。
+
+## 3. 業務規則
+
+| 編號 | 規則 | 違反時 |
+|---|---|---|
+| BR-01 | 卡片只能走流程允許的路徑 | 409 `transition_not_allowed`，附可去的階段 |
+| BR-02 | 更新、移動、同意、退回都要帶目前的 `version`，不符就拒絕 | 409 `version_conflict` |
+| BR-03 | 進入綁有 Agent 的階段就自動建立一次 AI 工作；同一張卡同時只能有一個未結束的工作（資料庫部分唯一索引保證） | 不重複建立 |
+| BR-04 | 階段設為「需要同意」時，往後移動必須有「同階段、同內容版本」的已同意工作；往回退不需要 | 409 `approval_required` |
+| BR-05 | 標題或描述改過，未決定的建議立即變成 `Stale`，不能再被同意 | 409 `stale_proposal` |
+| BR-06 | AI 指出的每一個衝突都要由人選擇 `supersede`（取代舊決定）或 `keep`（兩者並存），少一個都不能同意；也不接受不在清單內的編號 | 422 `conflict_unresolved` |
+| BR-07 | 同一個工作只能決定一次；重複按同意不會重複建立 task 或決定 | 409 `already_decided` |
+| BR-08 | 同意時，建立 task、寫入決定、標記舊決定被取代，必須在同一個交易內全部成功或全部不做 | — |
+| BR-09 | Agent 沒有 `AllowCreateTasks` 時，AI 提的 task 一律丟棄 | 伺服器端丟棄 |
+| BR-10 | story 底下還有未完成的 task，不能移到終點階段 | 409 `children_not_done` |
+| BR-11 | 手動重跑只限上一次是 `Failed`／`Rejected`／`Stale`；同一階段、同一內容版本最多 3 次 | 409 `run_limit_reached`／`run_not_retryable` |
+| BR-12 | 被取代的決定不刪除，問答時要同時呈現「原本」與「後來改為」 | — |
+
+## 4. 權限
+
+| 動作 | Owner | Member | Viewer | 非成員 |
+|---|---|---|---|---|
+| 看板、卡片、知識庫、提問 | ✓ | ✓ | ✓ | 404 |
+| 建立、修改、移動卡片；手動重跑 AI | ✓ | ✓ | 403 | 404 |
+| 同意、退回 AI 建議 | ✓ | 403 | 403 | 404 |
+| 後台設定（流程、Agent、Skill、AI 憑證） | ✓ | 403 | 403 | 404 |
+
+- 非成員一律回 404，不洩漏專案是否存在。
+- 路徑上的 `projectId` 與卡片、工作、知識的所屬專案不符時，同樣回 404。
+
+## 5. AI 契約
+
+`IAiProvider` 有兩個方法：`ProposeAsync`（提建議）與 `AnswerAsync`（回答問題）。
+
+- `DemoAiProvider`：不需要金鑰的示範模式，用固定規則模擬，**不是真的 AI**，畫面與 API 都要標示 `provider: "demo"`。
+- `AnthropicAiProvider`：使用客戶自己的金鑰（第二包）。
+
+所有 Agent 共用同一種輸出，所以客戶新增 Agent 不需要改程式：
+
+```jsonc
+// 建議
+{ "summary": "…",
+  "decision": { "title": "…", "body": "…" },
+  "tasks": [ { "title": "…", "description": "…" } ],          // 最多 10 筆
+  "conflicts": [ { "knowledgeId": 1, "quote": "原文", "explanation": "…" } ],
+  "questions": [ "需要人回答的問題" ] }
+// 回答
+{ "answered": true, "answer": "…", "citations": [ { "knowledgeId": 1, "quote": "原文" } ] }
+```
+
+**AI 的輸出視為不可信輸入**，伺服器一律重驗：
+
+- V-1 `knowledgeId` 必須在「這次檢索給它的清單」內，否則丟棄該筆。
+- V-2 `quote` 去除空白後必須真的出現在該筆標題或內文，否則丟棄該筆。
+- V-3 回答說有答案、但沒有任何一筆有效出處時，改成「查不到」。
+- V-4 欄位長度、筆數超過上限就視為失敗，不截斷後硬用。
+
+## 6. 檢索：為什麼是關鍵字，不是向量
+
+- 用 SQLite FTS5 加 BM25 排序。中文先切成「兩字一組」再建索引。
+- 實測：FTS5 內建的 `trigram` 切法查「匯出」「付款」這種兩字詞，結果是 0 筆；改成兩字一組後查得到。
+- 不用向量的理由：客戶只要準備一把 AI 金鑰；不需要把知識庫另外送去算向量；命中原因看得懂。
+- 代價：換句話說（例如「刷卡」對「信用卡」）可能找不到。答不出來的問題會留在「待補的知識」，累積後再決定要不要加向量。
+
+## 7. 資安
+
+| 風險 | 防護 |
+|---|---|
+| 越權看到別的專案 | 所有查詢都從成員資格出發；非成員 404；檢索在 SQL 內就限定專案 |
+| 卡片內容夾帶指令操控 AI（提示詞注入） | AI 沒有任何工具，只能回固定格式的建議；出處由伺服器重驗；改資料一定要人同意 |
+| AI 金鑰外洩 | 加密保存、API 只回末四碼、不寫進日誌與錯誤訊息（第二包） |
+| SQL 注入 | EF Core 參數化；全文檢索的查詢字串只由切好的字詞組成，並以參數傳入 |
+| 帳號被猜 | 密碼雜湊、登入限流；示範密碼於首次啟動隨機產生，只印在主控台，不進程式碼 |
+| 跨站請求 | Cookie 設 `HttpOnly`＋`SameSite=Strict`，不開放 CORS，寫入只接受 JSON |
+| 錯誤訊息洩漏內部細節 | 統一 `ProblemDetails`，只回固定代碼與中文說明 |
+
+## 8. API
+
+基底 `/api`。錯誤格式為 `application/problem+json`，含 `code` 與 `title`。
+
+| 方法與路徑 | 說明 |
+|---|---|
+| `POST /auth/login`、`POST /auth/logout`、`GET /auth/me` | 登入（Cookie） |
+| `GET /projects` | 我參與的專案與角色 |
+| `GET /projects/{pid}/board` | 兩種卡片的階段、可走路徑與卡片 |
+| `POST /projects/{pid}/work-items` | 建立卡片（從起點階段開始） |
+| `GET`／`PATCH /projects/{pid}/work-items/{id}` | 卡片明細（含 AI 工作與子 task）／修改標題描述 |
+| `POST /projects/{pid}/work-items/{id}/move` | `{ toStageId, version }` |
+| `POST /projects/{pid}/work-items/{id}/runs` | 手動重跑 AI |
+| `GET /projects/{pid}/runs/{runId}` | AI 工作狀態與建議 |
+| `POST /projects/{pid}/runs/{runId}/approve` | `{ version, resolutions: [{ knowledgeId, action }] }` |
+| `POST /projects/{pid}/runs/{runId}/reject` | `{ version, note }` |
+| `GET /projects/{pid}/knowledge` | 決定清單，含取代關係 |
+| `POST /projects/{pid}/ask` | `{ question }` → 答案與出處 |
+
+（`version` 在同意與退回時，指的是卡片的 `version`。）
+
+## 9. 分包
+
+1. **核心流程**：登入、看板、移動、示範 AI、同意、知識庫、問答。流程先用種子資料，不含後台。
+2. **後台與真 AI**：自訂流程、Agent、Skill、AI 憑證加密、Anthropic 串接、疑似密碼不送出、待補的知識。
+3. **畫面**：看板、後台、問答三個畫面。
