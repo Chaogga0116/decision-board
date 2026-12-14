@@ -2,6 +2,12 @@ namespace DecisionBoard.Api.Domain;
 
 public static class ErrorCodes
 {
+    public const string WorkflowInvalid = "workflow_invalid";
+    public const string StageInUse = "stage_in_use";
+    public const string AgentInUse = "agent_in_use";
+    public const string SkillInUse = "skill_in_use";
+    public const string NameInUse = "name_in_use";
+    public const string LimitReached = "limit_reached";
     // AI 執行失敗。
     public const string AiFailed = "ai_failed";
     // AI 輸出格式不符規格。

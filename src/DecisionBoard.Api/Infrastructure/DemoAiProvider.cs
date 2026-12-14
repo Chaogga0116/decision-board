@@ -21,7 +21,8 @@ public class DemoAiProvider : IAiProvider
         if (tasks.Count == 0) tasks.Add(new(item.Title, ""));
         var conflicts = FindConflicts(input);
         var summary = item.Title + "：" + item.Description.Split('\n')[0];
-        return Task.FromResult(new Proposal(summary, new(item.Title, item.Description), tasks, conflicts, []));
+        var body = string.IsNullOrWhiteSpace(item.Description) ? item.Title : item.Description;
+        return Task.FromResult(new Proposal(summary, new(item.Title, body), tasks, conflicts, []));
     }
 
     private static List<Conflict> FindConflicts(ProposalInput input)
@@ -43,12 +44,12 @@ public class DemoAiProvider : IAiProvider
     {
         var first = input.Knowledge.FirstOrDefault();
         if (first is null) return Task.FromResult(Answer.NotFound());
-        var overlap = TextGrams.Split(first.Title + " " + first.Body)
-            .Intersect(TextGrams.Question(input.Question))
-            .Count();
         var chain = FindChain(first, input.Knowledge);
+        var grams = TextGrams.Question(input.Question);
+        var overlap = chain.Max(entry => Math.Max(entry.SearchOverlap,
+            TextGrams.Split(entry.Title + " " + entry.Body).Intersect(grams).Count()));
         // BR-12：舊版命中後即使新版改用不同用詞，仍沿取代關係回答現況。
-        if (overlap < 2 && chain.Count == 1) return Task.FromResult(Answer.NotFound());
+        if (overlap < 2) return Task.FromResult(Answer.NotFound());
         var current = chain.SingleOrDefault(entry => entry.SupersededById is null);
         if (current is null) return Task.FromResult(Answer.NotFound());
         if (chain.Count == 1)

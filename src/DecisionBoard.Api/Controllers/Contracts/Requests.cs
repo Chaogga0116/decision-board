@@ -20,3 +20,14 @@ public record RejectRequest([Required] int? Version, [Required, MaxLength(500)] 
 public record AskRequest([Required, MaxLength(500)] string Question);
 
 public record LoginRequest([Required] string UserName, [Required] string Password);
+
+public record WorkflowRequest([Required] int? Version, [Required] List<WorkflowStage> Stages,
+    [Required] List<WorkflowTransition> Transitions);
+
+public record AgentRequest([Required, MaxLength(50)] string Name, [Required, MaxLength(4000)] string Instructions,
+    bool AllowCreateTasks, [Required] List<int> SkillIds);
+
+public record SkillRequest([Required, MaxLength(50)] string Name, [Required, MaxLength(4000)] string Instructions);
+
+public record KnowledgeRequest([Required, MaxLength(200)] string Title,
+    [Required, MaxLength(4000)] string Body, int? ResolvesQuestionId);

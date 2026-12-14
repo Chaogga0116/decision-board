@@ -31,6 +31,8 @@ public class Project
     public int Id { get; set; }
 
     public string Name { get; set; } = "";
+
+    public int WorkflowVersion { get; set; } = 1;
 }
 
 public class ProjectMember
@@ -160,6 +162,8 @@ public class AiRun
 
 public class KnowledgeEntry
 {
+    public int SearchOverlap { get; set; }
+
     public int Id { get; set; }
 
     public int ProjectId { get; set; }
@@ -188,6 +192,8 @@ public class QaRecord
     public string Question { get; set; } = "";
 
     public bool Answered { get; set; }
+
+    public int? ResolvedByKnowledgeId { get; set; }
 
     public string Answer { get; set; } = "";
 

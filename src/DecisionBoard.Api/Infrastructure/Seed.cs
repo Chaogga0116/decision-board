@@ -107,6 +107,14 @@ public static class Seed
             .Where(stage => stage.ProjectId == 1 && stage.Kind == ItemKind.Story && stage.IsInitial)
             .Select(stage => stage.Id)
             .SingleAsync();
+        CreateStories(db, initialStageId);
+        await db.SaveChangesAsync();
+        var retrieval = new Retrieval(db);
+        foreach (var entry in entries) await retrieval.IndexAsync(entry);
+    }
+
+    private static void CreateStories(BoardDb db, int initialStageId)
+    {
         db.WorkItems.Add(new()
         {
             ProjectId = 1,
@@ -117,9 +125,17 @@ public static class Seed
             StageId = initialStageId,
             CreatedById = 1
         });
-        await db.SaveChangesAsync();
-        var retrieval = new Retrieval(db);
-        foreach (var entry in entries) await retrieval.IndexAsync(entry);
+        db.WorkItems.Add(new()
+        {
+            ProjectId = 1,
+            Number = 2,
+            Kind = ItemKind.Story,
+            Title = "新增訂單前要先有草稿",
+            Description = "客戶希望新增訂單時可以先存成草稿，確認後再正式儲存。\n" +
+                "- 新增「存成草稿」按鈕\n- 草稿清單可以繼續編輯\n- 正式送出後移除草稿",
+            StageId = initialStageId,
+            CreatedById = 1
+        });
     }
 
     private static KnowledgeEntry[] CreateDecisions() =>
@@ -141,6 +157,12 @@ public static class Seed
             ProjectId = 1, Title = "訂單取消期限", DecidedById = 1,
             Body = "訂單在出貨前一天 18:00 前可以取消。理由：冷藏車在前一晚排班。",
             DecidedAt = new(2026, 12, 8, 0, 0, 0, DateTimeKind.Utc)
+        },
+        new()
+        {
+            ProjectId = 1, Title = "新增訂單只需要儲存", DecidedById = 1,
+            Body = "新增訂單只需要儲存，不做草稿。理由：第一版先讓流程跑起來。",
+            DecidedAt = new(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc)
         },
         new()
         {

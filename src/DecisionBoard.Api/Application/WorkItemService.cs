@@ -28,9 +28,8 @@ public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
         if (parentId.HasValue && (kind != ItemKind.Task ||
             (await GetWorkItemAsync(projectId, parentId.Value)).Kind != ItemKind.Story))
             throw new DomainException(ErrorCodes.ValidationFailed, 400, "父卡片必須是同專案的故事");
-        var initialStageId = await db.Stages
+        var initialStage = await db.Stages
             .Where(stage => stage.ProjectId == projectId && stage.Kind == kind && stage.IsInitial)
-            .Select(stage => stage.Id)
             .SingleAsync();
         var item = new WorkItem
         {
@@ -41,11 +40,14 @@ public class WorkItemService(BoardDb db, AiRunService runs, RunQueue queue)
             Title = title.Trim(),
             Description = description?.Trim() ?? "",
             CreatedById = userId,
-            StageId = initialStageId
+            StageId = initialStage.Id
         };
         db.WorkItems.Add(item);
         await db.SaveChangesAsync();
+        var run = initialStage.AgentId.HasValue ? await runs.EnqueueAsync(item, initialStage) : null;
+        await db.SaveChangesAsync();
         await transaction.CommitAsync();
+        if (run is not null) queue.Notify(run.Id);
         return item;
     }
 

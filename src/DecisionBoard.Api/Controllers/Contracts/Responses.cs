@@ -166,3 +166,18 @@ public record CitationResponse(
     string DecidedBy, int? SourceWorkItemNumber, bool IsCurrent);
 
 public record AskResponse(bool Answered, string Answer, List<CitationResponse> Citations, string Provider);
+
+public record WorkflowResponse(int Version, List<WorkflowStage> Stages, List<WorkflowTransition> Transitions);
+
+public record AgentResponse(int Id, string Name, string Instructions, bool AllowCreateTasks, List<int> SkillIds)
+{
+    public static AgentResponse From(Agent agent) => new(agent.Id, agent.Name, agent.Instructions,
+        agent.AllowCreateTasks, agent.Skills.OrderBy(s => s.Id).Select(s => s.Id).ToList());
+}
+
+public record SkillResponse(int Id, string Name, string Instructions)
+{
+    public static SkillResponse From(Skill skill) => new(skill.Id, skill.Name, skill.Instructions);
+}
+
+public record KnowledgeGapResponse(int Id, string Question, int Count, DateTime LastAskedAt);

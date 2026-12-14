@@ -113,7 +113,7 @@ public class ApiContractTests : IClassFixture<TestApp>
         using var client = app.CreateClient();
         var document = await Json(await client.GetAsync("/swagger/v1/swagger.json"));
         var operations = document["paths"]!.AsObject().SelectMany(path => path.Value!.AsObject()).ToArray();
-        Assert.Equal(15, operations.Length);
+        Assert.Equal(27, operations.Length);
         foreach (var operation in operations)
         {
             var responses = operation.Value!["responses"]!;

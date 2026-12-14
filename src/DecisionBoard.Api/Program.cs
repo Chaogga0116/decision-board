@@ -43,6 +43,10 @@ builder.Services.AddScoped<ApprovalService>();
 builder.Services.AddScoped<AskService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<Retrieval>();
+builder.Services.AddScoped<WorkflowService>();
+builder.Services.AddScoped<AgentService>();
+builder.Services.AddScoped<SkillService>();
+builder.Services.AddScoped<KnowledgeService>();
 builder.Services.AddSingleton<PasswordHasher<User>>();
 builder.Services.AddSingleton<LoginPassword>();
 builder.Services.AddSingleton<RunQueue>();
@@ -94,7 +98,8 @@ app.Use(async (context, next) =>
 {
     var hasBody = context.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody ??
         context.Request.ContentLength > 0;
-    if ((HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method)) &&
+    if ((HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsPatch(context.Request.Method) ||
+         HttpMethods.IsPut(context.Request.Method)) &&
         hasBody && !context.Request.HasJsonContentType())
         await ApiErrors.WriteAsync(context, 415, ErrorCodes.ValidationFailed, "寫入請求必須使用 JSON");
     else await next(context);
