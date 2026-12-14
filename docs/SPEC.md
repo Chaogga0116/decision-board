@@ -172,6 +172,8 @@
 | `GET /projects/{pid}/knowledge/gaps` | 待補的知識：還沒有答案的問題 |
 | `POST /projects/{pid}/knowledge` | `{ title, body, resolvesQuestionId? }` 管理者直接補一筆決定（Owner） |
 
+看板回應另外附上每張卡片在目前階段、目前內容的最新 AI 工作狀態（`latestRuns`），讓畫面標出等待決定的卡片。
+
 （`version` 在同意與退回時，指的是卡片的 `version`。）
 
 ## 9. 分包
